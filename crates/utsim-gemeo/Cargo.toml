@@ -1,0 +1,22 @@
+[package]
+name = "utsim-gemeo"
+description = "Dados do gêmeo digital do UTSim sem rede: o formato da gravação e o seu leitor, o mapeamento sensor → objeto, os KPIs por janela do real e a distribuição simulada dos mesmos KPIs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+utsim-core.workspace = true
+utsim-model.workspace = true
+# Student's t, and the two-sample Kolmogorov-Smirnov test of the validation.
+utsim-stats.workspace = true
+serde.workspace = true
+# Exact float parsing: the times and values of a recording are read back as written.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+ron.workspace = true
+thiserror.workspace = true
+# Hash of the observation files (the same sha2 as the other crates).
+sha2 = { version = "=0.10.9", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile = "=3.27.0"

@@ -390,6 +390,40 @@ utsim prever examples/turnos.ron --estado examples/estados/turnos_21h30.ron \
 Aqui a semente é a do modelo, sem mistura: a previsão repete, replicação a replicação, o
 `utsim run modelo.ron --estado estado.ron --stop H`.
 
+## Ler a gravação nos apps
+
+A gravação serve a outros programas além do `utsim gemeo reproduzir`. A crate `utsim-gemeo`
+(no repositório da família) lê a pasta da sessão, aplica o mapeamento guardado no
+`sessao.json` e devolve os mesmos KPIs por janela que o gêmeo calculou na sessão. Ela não
+abre conexão nenhuma: trabalha só com os arquivos e com o modelo.
+
+| O que | Onde |
+|---|---|
+| Leituras da sessão, na ordem gravada | `Recording::open(pasta)` |
+| KPIs por janela do real | `replay(&gravacao, &mapeamento)` |
+| Os mesmos KPIs nas replicações do modelo | `simdist::simulate_windows(&modelo, &mapeamento)` |
+| Real contra simulado, por KPI | `validation::compare(real, simulado, 0.95)` |
+
+O **UTSim Estatística** usa isso no menu Gêmeo: abre a gravação como planilha de origem
+"Real" (KPIs por janela ou leituras por tag), monta a planilha com o real e o simulado do
+mesmo modelo e compara os dois. Dali os dados reais seguem para as cartas e a capacidade do
+UTSim Qualidade.
+
+A comparação responde três perguntas por KPI:
+
+1. **As médias diferem?** Janelas seguidas de um sistema com fila se parecem, então o
+   erro-padrão da média real usa um número efetivo de janelas, tirado da autocorrelação de
+   atraso 1: `n_ef = n·(1 − r)/(1 + r)` quando `r > 0`. A média simulada vem das médias por
+   replicação, que são independentes. A diferença real − simulado sai com o intervalo de
+   confiança e o p.
+2. **As distribuições diferem?** Kolmogorov-Smirnov de duas amostras entre as janelas reais
+   e todas as janelas simuladas, com os tamanhos efetivos dos dois lados.
+3. **Com que precisão?** A meia largura do intervalo de cada média, o erro relativo do
+   modelo `(simulado − real)/|real|` e quantas janelas reais uma precisão desejada pede.
+
+Uma sessão ainda em gravação também lê: a última linha, se estiver pela metade, fica de
+fora. Um tipo de linha que esta versão não conhece é ignorado.
+
 ## Limitações desta entrega
 
 - Sem o modo sincronizado nem calibração automática; a previsão parte do estado observado

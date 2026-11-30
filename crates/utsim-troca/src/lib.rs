@@ -47,6 +47,18 @@ pub mod acao {
     pub const AJUSTAR_DISTRIBUICAO: &str = "ajustar_distribuicao";
 }
 
+/// De onde vêm os dados de um pedido (`entrada.origem`).
+pub mod origem {
+    /// Medição da fábrica (uma gravação ou o painel do gêmeo digital, um instrumento).
+    pub const REAL: &str = "real";
+    /// Saída de uma simulação.
+    pub const SIMULADO: &str = "simulado";
+    /// Importados de um arquivo de dados.
+    pub const IMPORTADO: &str = "importado";
+    /// Digitados.
+    pub const MANUAL: &str = "manual";
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Erro {
     #[error(transparent)]
@@ -119,6 +131,13 @@ pub struct Entrada {
     pub lse: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subgrupo: Option<usize>,
+    /// De onde vieram os dados, uma das [`origem`]: quem recebe mostra junto do estudo se
+    /// eles são medição da fábrica ou saída de simulação. Sem ela, não se sabe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origem: Option<String>,
+    /// A origem por extenso, para mostrar (a gravação do gêmeo, o modelo e a semente).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origem_detalhe: Option<String>,
     /// Os fatores de `planejar_experimento`: o campo do modelo e os níveis.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fatores: Vec<Fator>,
@@ -570,6 +589,32 @@ mod tests {
         assert!(matches!(lido.conferir_entrada(), Err(Erro::Hash(_))));
         std::fs::write(&rel, "outro").unwrap();
         assert!(matches!(Resposta::ler(&p), Err(Erro::Hash(_))));
+    }
+
+    #[test]
+    fn origem_dos_dados_vai_no_pedido_e_pedido_antigo_le_sem_ela() {
+        let d = tempfile::tempdir().unwrap();
+        let dados = d.path().join("janelas.csv");
+        std::fs::write(&dados, "janela;vazao\n1;198\n2;203\n").unwrap();
+        let mut p =
+            Pedido::abrir_ferramenta("estatistica 0.11.0", "carta", std::slice::from_ref(&dados))
+                .unwrap();
+        // Sem origem, o campo fica fora do arquivo (o formato de antes).
+        assert!(!serde_json::to_string(&p).unwrap().contains("origem"));
+        p.entrada.origem = Some(origem::REAL.into());
+        p.entrada.origem_detalhe = Some("gravação sessao-20261026-080000".into());
+        let c = p.gravar(d.path()).unwrap();
+        let lido = Pedido::ler(&c).unwrap();
+        assert_eq!(lido.entrada.origem.as_deref(), Some("real"));
+        assert_eq!(lido, p);
+        // Um pedido gravado por um app antigo.
+        let antigo: Pedido = serde_json::from_str(
+            r#"{"formato":1,"id":"a","de":"estatistica 0.3.1","acao":"abrir_ferramenta",
+                "ferramenta":"carta","entrada":{"subgrupo":5}}"#,
+        )
+        .unwrap();
+        assert_eq!(antigo.entrada.origem, None);
+        assert_eq!(antigo.entrada.subgrupo, Some(5));
     }
 
     #[test]

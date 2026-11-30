@@ -22,6 +22,7 @@ default-members = [
     "crates/utsim-fit",
     "crates/utsim-flow",
     "crates/utsim-fluid",
+    "crates/utsim-gemeo",
     "crates/utsim-idiomas",
     "crates/utsim-linhas",
     "crates/utsim-lss-core",
@@ -43,7 +44,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.85"
 repository = "https://github.com/JandreiSS/utsim-familia"
@@ -70,6 +71,7 @@ utsim-posto-ui = { path = "crates/utsim-posto-ui" }
 utsim-scene = { path = "crates/utsim-scene" }
 utsim-cad = { path = "crates/utsim-cad" }
 utsim-doe = { path = "crates/utsim-doe" }
+utsim-gemeo = { path = "crates/utsim-gemeo" }
 utsim-diagram = { path = "crates/utsim-diagram" }
 utsim-nav = { path = "crates/utsim-nav" }
 utsim-exposicao = { path = "crates/utsim-exposicao" }

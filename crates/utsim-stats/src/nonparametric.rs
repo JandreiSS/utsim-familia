@@ -19,6 +19,12 @@
 //!
 //! Formulas as in Hollander, Wolfe and Chicken, *Nonparametric Statistical Methods*,
 //! chapters 3 and 4.
+//!
+//! **Kolmogorov-Smirnov, two samples.** `D = sup |F₁(v) − F₂(v)|` over the pooled values
+//! (ties step both empirical distributions before the gap is measured). The p-value is
+//! the asymptotic Kolmogorov survival function `Q(λ) = 2 Σ (−1)^(k−1) e^(−2k²λ²)` at
+//! `λ = (√nₑ + 0.12 + 0.11/√nₑ)·D`, `nₑ = n₁n₂/(n₁ + n₂)` (Stephens' small-sample
+//! adjustment). It compares the whole distributions: location, spread and shape.
 
 use serde::Serialize;
 
@@ -316,6 +322,84 @@ pub fn signed_rank_distribution(n: usize) -> Vec<f64> {
     c.iter().map(|&v| v as f64 / total).collect()
 }
 
+/// Result of the two-sample Kolmogorov-Smirnov test.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct KsTwoSample {
+    pub n1: usize,
+    pub n2: usize,
+    /// Largest gap between the two empirical distribution functions.
+    pub d: f64,
+    /// The value where the gap is largest (the first one, in increasing order).
+    pub at: f64,
+    /// Asymptotic, two-sided.
+    pub p_value: f64,
+}
+
+/// Two-sample Kolmogorov-Smirnov test of `x` against `y` (NaN dropped). `None` when a
+/// sample is empty.
+pub fn ks_two_sample(x: &[f64], y: &[f64]) -> Option<KsTwoSample> {
+    let sorted = |v: &[f64]| {
+        let mut v: Vec<f64> = v.iter().copied().filter(|a| !a.is_nan()).collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let (x, y) = (sorted(x), sorted(y));
+    let (n1, n2) = (x.len(), y.len());
+    if n1 == 0 || n2 == 0 {
+        return None;
+    }
+    let (mut i, mut j) = (0, 0);
+    // The gap i/n1 - j/n2 is compared as the integer |i*n2 - j*n1|, so equal gaps are
+    // equal and the first one stays.
+    let (mut gap, mut at) = (0usize, x[0].min(y[0]));
+    while i < n1 && j < n2 {
+        let v = x[i].min(y[j]);
+        while i < n1 && x[i] <= v {
+            i += 1;
+        }
+        while j < n2 && y[j] <= v {
+            j += 1;
+        }
+        let g = (i * n2).abs_diff(j * n1);
+        if g > gap {
+            gap = g;
+            at = v;
+        }
+    }
+    let d = gap as f64 / (n1 * n2) as f64;
+    Some(KsTwoSample {
+        n1,
+        n2,
+        d,
+        at,
+        p_value: ks_two_sample_p(d, n1 as f64, n2 as f64),
+    })
+}
+
+/// Asymptotic two-sided p-value of a two-sample Kolmogorov-Smirnov gap `d` for samples of
+/// sizes `n1` and `n2`. The sizes are real numbers so that effective sample sizes can be
+/// given for autocorrelated series. NaN when a size is not positive.
+pub fn ks_two_sample_p(d: f64, n1: f64, n2: f64) -> f64 {
+    if n1.is_nan() || n2.is_nan() || n1 <= 0.0 || n2 <= 0.0 || d.is_nan() {
+        return f64::NAN;
+    }
+    let ne = n1 * n2 / (n1 + n2);
+    let lambda = (ne.sqrt() + 0.12 + 0.11 / ne.sqrt()) * d;
+    if lambda < 0.2 {
+        return 1.0;
+    }
+    let mut sum = 0.0;
+    for k in 1..=100 {
+        let kf = f64::from(k);
+        let term = (-2.0 * kf * kf * lambda * lambda).exp();
+        sum += if k % 2 == 1 { term } else { -term };
+        if term < 1e-16 {
+            break;
+        }
+    }
+    (2.0 * sum).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,5 +569,38 @@ mod tests {
         )
         .unwrap();
         close(h.pseudo_median, 2.0, 1e-15);
+    }
+
+    #[test]
+    fn ks_two_sample_by_hand() {
+        // F₁ reaches 0.6 at 3 before F₂ leaves 0.
+        let x = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let y = [3.5, 4.5, 5.5, 6.5, 7.5];
+        let k = ks_two_sample(&x, &y).unwrap();
+        assert_eq!((k.n1, k.n2), (5, 5));
+        assert!((k.d - 0.6).abs() < 1e-12);
+        assert_eq!(k.at, 3.0);
+        // λ = (√2.5 + 0.12 + 0.11/√2.5)·0.6 = 1.06243; Q(λ) = 0.20898.
+        assert!((k.p_value - 0.208_985).abs() < 1e-6, "{}", k.p_value);
+        // Symmetric in the samples.
+        let r = ks_two_sample(&y, &x).unwrap();
+        assert_eq!((r.d, r.p_value), (k.d, k.p_value));
+        // Ties step both functions first: at 2, F₁ = 2/4 and F₂ = 2/6; the largest gap
+        // is at 3, where F₁ = 1 and F₂ = 3/6.
+        let k = ks_two_sample(&[1.0, 2.0, 3.0, 3.0], &[2.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        assert!((k.d - 0.5).abs() < 1e-12);
+        assert_eq!(k.at, 3.0);
+        assert!((k.p_value - 0.435_310).abs() < 1e-6, "{}", k.p_value);
+        // The same sample twice: no gap.
+        let same = ks_two_sample(&x, &x).unwrap();
+        assert_eq!((same.d, same.p_value), (0.0, 1.0));
+        // Far apart and large: p near zero. NaN dropped; an empty sample gives nothing.
+        let a: Vec<f64> = (0..200).map(f64::from).collect();
+        let b: Vec<f64> = (0..200).map(|i| f64::from(i) + 500.0).collect();
+        let far = ks_two_sample(&a, &b).unwrap();
+        assert_eq!(far.d, 1.0);
+        assert!(far.p_value < 1e-12);
+        assert_eq!(ks_two_sample(&[f64::NAN, 1.0], &[1.0]).unwrap().n1, 1);
+        assert!(ks_two_sample(&[], &[1.0]).is_none());
     }
 }
