@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::nota::Resultado;
+use crate::nota::{RespostaPrevisao, Resultado};
 use crate::pacote::{PacoteCarregado, Registro};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -18,6 +18,11 @@ pub struct RegistroMissao {
     pub resolvida: bool,
     /// Highest hint level ever opened.
     pub dicas: u8,
+    /// The predictions the student confirmed before seeing the factory run (the live
+    /// sample only starts after them): they come back locked when the mission is opened
+    /// again, also before any graded run.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub previsao: BTreeMap<String, RespostaPrevisao>,
 }
 
 impl RegistroMissao {
@@ -45,6 +50,23 @@ impl Progresso {
         e.estrelas = e.estrelas.max(r.estrelas);
         e.resolvida |= r.resolvida;
         e.dicas = e.dicas.max(dicas);
+    }
+
+    /// Keeps the predictions the student confirmed in `missao`.
+    pub fn confirmar_previsao(
+        &mut self,
+        missao: &str,
+        previsoes: &BTreeMap<String, RespostaPrevisao>,
+    ) {
+        self.missoes.entry(missao.to_string()).or_default().previsao = previsoes.clone();
+    }
+
+    /// The predictions confirmed in `missao`, when there are any.
+    pub fn previsao_confirmada(&self, missao: &str) -> Option<&BTreeMap<String, RespostaPrevisao>> {
+        self.missoes
+            .get(missao)
+            .map(|r| &r.previsao)
+            .filter(|p| !p.is_empty())
     }
 
     pub fn registro(&self, missao: &str) -> Option<&RegistroMissao> {

@@ -128,6 +128,53 @@ fn telas_principais() {
     assert!(distintas(&img) > 3);
 }
 
+/// The live sample (ED3): the levers on the scene, the budget, the day on the cards and
+/// the strip of dots after a few days.
+#[test]
+fn tela_da_amostra_ao_vivo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Lima", "2027001", "ana");
+    app.abrir_missao(0);
+    let mut cap = Captura::new(Context::default(), vec2(1366.0, 768.0));
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "d0_amostra_antes_da_previsao");
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.previsao_travada = true;
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+    }
+    cap.imagem(40, |ui| app.draw(ui));
+    for k in 1..5 {
+        let m = app.missao.as_mut().unwrap();
+        let d = m.previa.decisoes.clone().unwrap();
+        utsim_ensino_ui::previa::iniciar(m, d, k, "2027001", &NaHora, &cap.ctx);
+        cap.imagem(3, |ui| app.draw(ui));
+    }
+    if let Some(a) = app.missao.as_mut().and_then(|m| m.animacao.as_mut()) {
+        a.ir_para(a.replay.stop_time * 0.3);
+        a.pausado = true;
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "d1_amostra_na_cena");
+    assert!(distintas(&img) > 10);
+    cap.size = vec2(1180.0, 2100.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "d2_amostra_faixa_de_pontos");
+    // After the graded run: the mean of the days over the dots.
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    salvar(&img, "d3_amostra_depois_da_nota");
+    assert_eq!(app.missao.as_ref().unwrap().previa.dias.len(), 5);
+}
+
 #[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();

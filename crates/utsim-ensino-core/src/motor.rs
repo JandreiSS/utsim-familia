@@ -148,6 +148,62 @@ pub fn replay(m: &MissaoCarregada, aluno: &str, decisoes: &Decisoes) -> Result<R
     Ok(modelo.replay(0)?)
 }
 
+/// One day of factory: one whole replication of the attempt (the duration and the
+/// warm-up of the mission), with its trace and its metrics. It is one of the replications
+/// the grade uses: the metrics are those of [`rodar`] at the same index.
+#[derive(Clone, Debug)]
+pub struct Dia {
+    /// The index of the replication (0 for the first day).
+    pub dia: u32,
+    pub replay: Replay,
+    /// The scenario with this replication alone.
+    pub cenario: Cenario,
+}
+
+impl Dia {
+    /// The value of each measure of the mission in this day, in their order (`None` for
+    /// one that the model did not give).
+    pub fn valores(&self, missao: &Missao) -> Vec<Option<f64>> {
+        missao
+            .metricas
+            .iter()
+            .map(|mt| {
+                valor_metrica(missao, mt, &self.cenario)
+                    .ok()
+                    .and_then(|v| v.first().copied())
+                    .filter(|x| x.is_finite())
+            })
+            .collect()
+    }
+}
+
+/// Runs day `dia` of the attempt of `aluno` (the live sample of the mission).
+pub fn dia(
+    m: &MissaoCarregada,
+    aluno: &str,
+    decisoes: &Decisoes,
+    dia: u32,
+) -> Result<Dia, ErroMotor> {
+    let modelo = modelo_da_tentativa(m, aluno, decisoes)?;
+    let replay = modelo.replay(dia)?;
+    let d = m.missao.completar(decisoes);
+    let metricas = replay
+        .report
+        .metrics()
+        .into_iter()
+        .map(|(k, v)| (k, vec![v]))
+        .collect();
+    Ok(Dia {
+        dia,
+        cenario: Cenario {
+            custo: m.missao.custo(&d),
+            decisoes: d,
+            metricas,
+        },
+        replay,
+    })
+}
+
 /// The value of measure `m` per replication: the sum of its terms, divided by the sum of
 /// its `divisor` when it has one (a cost per piece, a rate).
 pub fn valor_metrica(

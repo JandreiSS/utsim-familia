@@ -24,6 +24,31 @@ fn um() -> u32 {
     1
 }
 
+fn sim() -> bool {
+    true
+}
+
+/// What of the direct involvement of the student the package turns on. Everything is on by
+/// default; a teacher turns a part off to compare two classes with the same content.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Interacao {
+    /// The live sample: one day of factory as the levers move ([`Missao::tem_previa`]).
+    #[serde(default = "sim")]
+    pub previa: bool,
+}
+
+impl Default for Interacao {
+    fn default() -> Self {
+        Interacao { previa: true }
+    }
+}
+
+impl Interacao {
+    fn e_padrao(&self) -> bool {
+        *self == Interacao::default()
+    }
+}
+
 /// The manifest.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Pacote {
@@ -60,6 +85,17 @@ pub struct Pacote {
     /// Exam rules: the package is an exam ([`crate::prova`]), without answer key.
     #[serde(default)]
     pub prova: Option<crate::prova::Prova>,
+    /// The parts of the direct involvement of the student that are on.
+    #[serde(default, skip_serializing_if = "Interacao::e_padrao")]
+    pub interacao: Interacao,
+}
+
+impl Pacote {
+    /// Whether `missao` shows the live sample in this package: never in an exam, and only
+    /// when the package and the mission have it.
+    pub fn previa(&self, missao: &Missao) -> bool {
+        self.prova.is_none() && self.interacao.previa && missao.tem_previa()
+    }
 }
 
 /// An act: a sequence of missions, each one unlocking the next.

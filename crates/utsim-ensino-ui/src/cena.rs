@@ -15,7 +15,7 @@ use egui::{
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use utsim_core::State;
-use utsim_ensino_core::cena::{Carga, Cena, Conteudo, conteudo};
+use utsim_ensino_core::cena::{Carga, Cena, Conteudo, TipoCartao, conteudo};
 use utsim_ensino_core::missao::{Decisoes, Objetivo};
 use utsim_ensino_core::nota::{Resultado, fmt_num};
 use utsim_ensino_core::pacote::MissaoCarregada;
@@ -81,6 +81,39 @@ struct Bloco {
     tamanho: egui::Vec2,
     /// From 1 (the content has just changed) down to 0: the glow around the card.
     brilho: f32,
+    /// The lever the card moves, with its value: the card has the minus and the plus.
+    alavanca: Option<(String, f64)>,
+}
+
+/// The side of a button of a lever card, and the gap around it.
+const BOTAO: f32 = 22.0;
+const VAO_BOTAO: f32 = 4.0;
+
+/// What the scene shows besides the picture and the cards of the mission.
+#[derive(Default)]
+pub struct Palco<'a> {
+    /// The result of the run, for the cards of the measures.
+    pub resultado: Option<&'a Resultado>,
+    /// The replay that plays over the picture (see [`viva`]).
+    pub viva: Option<&'a Animacao>,
+    /// The limit of the height of the picture: the scene pinned at the top of the mission
+    /// leaves room for the rest, and is centred.
+    pub altura: Option<f32>,
+    /// One day of factory (the live sample): its number and the value of each measure of
+    /// the mission in it. A measure without a result of a run shows the value of the day.
+    pub dia: Option<(u32, &'a [Option<f64>])>,
+    /// The cards of the levers have the minus and the plus.
+    pub botoes: bool,
+}
+
+/// What came out of drawing the scene.
+#[derive(Default)]
+pub struct Desenho {
+    /// The tags of the live scene are short, without the word of the state: the caller
+    /// shows the legend of the colours.
+    pub curta: bool,
+    /// The levers the student moved on the scene in this frame: the id and the new value.
+    pub mudancas: Vec<(String, f64)>,
 }
 
 /// How long a card glows after its content changes, and a number takes to reach its new
@@ -370,12 +403,20 @@ fn pintar_viva(
             Stroke::new(2.5, cor),
         ));
     }
-    // The items on their way, in a low arc.
-    for (de, para, f) in a.em_movimento() {
+    // The items on their way, in a low arc: the last two of each path (at a high speed
+    // many leave within the time of one move, and a line of them says nothing).
+    let mut no_caminho: BTreeMap<(usize, usize), u8> = BTreeMap::new();
+    let movendo: Vec<(usize, usize, f32)> = a.em_movimento().collect();
+    for (de, para, f) in movendo.into_iter().rev() {
         let (Some(pa), Some(pb)) = (chao(&nomes[de]), chao(&nomes[para])) else {
             continue;
         };
         if nomes[de] == nomes[para] {
+            continue;
+        }
+        let vez = no_caminho.entry((de, para)).or_insert(0);
+        *vez += 1;
+        if *vez > 2 {
             continue;
         }
         let salto = (f * std::f32::consts::PI).sin() * 7.0;
@@ -560,24 +601,23 @@ fn linhas_de(c: &Conteudo, unidade: &str) -> (Vec<Linha>, Color32, Option<Color3
     }
 }
 
-/// Draws the scene of the mission, when it has one, at the width of `ui`. `viva` is the
-/// replay that plays over the picture (see [`viva`]). `altura` limits the height of the
-/// picture (the scene pinned at the top of the mission leaves room for the rest) and
-/// centres it. Returns whether the tags of the live scene are short, without the word of
-/// the state: the caller shows the legend of the colours.
-pub fn desenhar(
-    ui: &mut Ui,
-    mc: &MissaoCarregada,
-    d: &Decisoes,
-    resultado: Option<&Resultado>,
-    viva: Option<&Animacao>,
-    altura: Option<f32>,
-) -> bool {
+/// Draws the scene of the mission, when it has one, at the width of `ui`, with what
+/// `palco` asks for (the result, the replay, the day of the live sample, the buttons of
+/// the levers).
+pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) -> Desenho {
+    let mut saida = Desenho::default();
+    let Palco {
+        resultado,
+        viva,
+        altura,
+        dia,
+        botoes,
+    } = *palco;
     let Some(cc) = &mc.cena else {
-        return false;
+        return saida;
     };
     let Some(tex) = textura(ui, &format!("{}:{}", mc.missao.id, cc.cena.imagem), &cc.png) else {
-        return false;
+        return saida;
     };
     let missao = &mc.missao;
     // The numbers of the problem that are not on an object: the takt and the mix.
@@ -624,14 +664,40 @@ pub fn desenhar(
     for (k, c) in cc.cena.cartoes.iter().enumerate() {
         let no = utsim_ensino_core::cena::Cena::ancora(missao, c, d);
         let Some(p) = a.nos.get(&no) else { continue };
-        let Some(ct) = conteudo(missao, c, d, resultado) else {
+        let Some(mut ct) = conteudo(missao, c, d, resultado) else {
             continue;
         };
+        // A measure with no result of a run shows the day of the live sample, marked as
+        // one day: it is not the verdict (no green or red border).
+        let mut do_dia = None;
+        if let (TipoCartao::Metrica(nome), Conteudo::Metrica { valor, .. }, Some((n, vals))) =
+            (&c.tipo, &mut ct, dia)
+            && valor.is_none()
+            && let Some(Some(x)) = missao
+                .metricas
+                .iter()
+                .position(|m| &m.nome == nome)
+                .and_then(|i| vals.get(i))
+        {
+            *valor = Some(*x);
+            do_dia = Some(texto::f(texto::cena_viva_dia(), &[&(n + 1)]));
+        }
         let id = Id::new(("cartao", &missao.id, k));
         let marca = egui::util::hash(format!("{ct:?}"));
         let brilho = brilho(ui, id, marca);
         let ct = em_corrida(ui, id.with("valor"), ct);
-        let (linhas, fundo, borda) = linhas_de(&ct, &cc.cena.unidade);
+        let (mut linhas, fundo, borda) = linhas_de(&ct, &cc.cena.unidade);
+        if let Some(t) = do_dia {
+            linhas.push(Linha::Fraca(t));
+        }
+        // The lever of the card, for its minus and plus.
+        let alavanca = match &c.tipo {
+            TipoCartao::Alavanca(a) if botoes => missao.alavanca(a).map(|al| {
+                let v = d.get(a).copied().unwrap_or(al.inicial());
+                (a.clone(), v)
+            }),
+            _ => None,
+        };
         let mut gs = Vec::new();
         let mut w: f32 = 0.0;
         let mut h: f32 = 0.0;
@@ -659,8 +725,21 @@ pub fn desenhar(
             fundo,
             borda,
             linhas: gs,
-            tamanho: vec2(w + 16.0, h + 10.0),
+            tamanho: vec2(
+                w + 16.0
+                    + if alavanca.is_some() {
+                        2.0 * (BOTAO + VAO_BOTAO)
+                    } else {
+                        0.0
+                    },
+                (h + 10.0).max(if alavanca.is_some() {
+                    BOTAO + 10.0
+                } else {
+                    0.0
+                }),
+            ),
             brilho,
+            alavanca,
         });
     }
     // Left to right, each card goes over (or under) its anchor and climbs until it does
@@ -730,7 +809,6 @@ pub fn desenhar(
             recorte.image(t.id(), rect, uv, Color32::WHITE);
         }
     }
-    let mut curta = false;
     if let Some(anim) = viva {
         let ponto = |no: &str| {
             a.nos
@@ -738,7 +816,7 @@ pub fn desenhar(
                 .map(|p| r.min + desloca + vec2(p[0] as f32 * s, p[1] as f32 * s))
         };
         let cartoes: Vec<Rect> = lugares.iter().map(|c| c.translate(desloca)).collect();
-        curta = pintar_viva(
+        saida.curta = pintar_viva(
             &painter.with_clip_rect(r.translate(desloca).expand(24.0)),
             anim,
             mc,
@@ -776,6 +854,51 @@ pub fn desenhar(
                 StrokeKind::Outside,
             );
         }
+        // The minus and the plus of a lever, at the right of its card.
+        if let Some((id, v)) = &b.alavanca
+            && let Some(al) = missao.alavanca(id)
+        {
+            let escolha = matches!(al, utsim_ensino_core::missao::Alavanca::Escolha { .. });
+            for (k, (sentido, sinal)) in [
+                (-1, if escolha { "‹" } else { "−" }),
+                (1, if escolha { "›" } else { "+" }),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let canto = pos2(
+                    caixa.right() - (2 - k) as f32 * (BOTAO + VAO_BOTAO),
+                    caixa.center().y - BOTAO / 2.0,
+                );
+                let r = Rect::from_min_size(canto, vec2(BOTAO, BOTAO));
+                let novo = al.vizinho(*v, sentido);
+                let resp = ui.interact(
+                    r,
+                    Id::new(("alavanca", &missao.id, id, sentido)),
+                    if novo.is_some() {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    },
+                );
+                let (fundo, tinta) = match (novo.is_some(), resp.hovered()) {
+                    (false, _) => (Color32::from_rgb(236, 238, 242), Color32::from_gray(176)),
+                    (true, true) => (crate::ROXO, Color32::WHITE),
+                    (true, false) => (Color32::from_rgb(222, 226, 233), TINTA),
+                };
+                painter.rect_filled(r, CornerRadius::same(5), fundo);
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    sinal,
+                    FontId::proportional(17.0),
+                    tinta,
+                );
+                if let (true, Some(x)) = (resp.clicked(), novo) {
+                    saida.mudancas.push((id.clone(), x));
+                }
+            }
+        }
         let mut y = caixa.top() + 5.0;
         for (g, chip) in &b.linhas {
             match chip {
@@ -804,7 +927,7 @@ pub fn desenhar(
         }
     }
     ui.add_space(4.0);
-    curta
+    saida
 }
 
 fn chip_ui(ui: &mut Ui, t: &str, cor: Color32) {

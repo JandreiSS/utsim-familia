@@ -723,6 +723,7 @@ impl PacoteProfessor {
                 glossario: None,
                 competencias: Default::default(),
                 prova: None,
+                interacao: Default::default(),
             },
             arquivos: Arquivos::new(),
         }

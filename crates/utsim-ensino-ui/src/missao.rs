@@ -27,9 +27,9 @@ use crate::vista2d::Animacao;
 use crate::{App, Tela, numero_missao, texto};
 use utsim_ui_tema::arquivos as seletor;
 
-const VERDE: Color32 = Color32::from_rgb(110, 214, 120);
-const AMARELO: Color32 = Color32::from_rgb(236, 196, 76);
-const VERMELHO: Color32 = Color32::from_rgb(255, 112, 104);
+pub(crate) const VERDE: Color32 = Color32::from_rgb(110, 214, 120);
+pub(crate) const AMARELO: Color32 = Color32::from_rgb(236, 196, 76);
+pub(crate) const VERMELHO: Color32 = Color32::from_rgb(255, 112, 104);
 
 /// A job running away from the screen.
 pub struct Trabalho<T> {
@@ -98,6 +98,10 @@ pub struct EstadoMissao {
     pub animacao: Option<Animacao>,
     /// The queue over time of the run, tied to the playback.
     pub grafico: Option<Grafico>,
+    /// The live sample: one day of factory as the decisions change.
+    pub previa: crate::previa::Previa,
+    /// The decisions of the graded run whose result is on the screen.
+    pub decisoes_oficial: Option<Decisoes>,
     /// The replay plays on the picture of the statement (`crate::cena::viva`), not on the
     /// scheme of boxes.
     pub cena_viva: bool,
@@ -141,6 +145,8 @@ impl EstadoMissao {
             resultado: None,
             animacao: None,
             grafico: None,
+            previa: Default::default(),
+            decisoes_oficial: None,
             cena_viva: false,
             decisoes_rodada: Decisoes::new(),
             erro: None,
@@ -302,8 +308,22 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                 }
                 m.cena_viva = crate::cena::viva(m.missao(), &t.decisoes, &anim.replay);
                 m.decisoes_rodada = t.decisoes.clone();
-                m.grafico = Some(Grafico::new(&Series::de(&anim.replay), antes.as_ref()));
+                let mut g = Grafico::new(&Series::de(&anim.replay), antes.as_ref());
+                if let Some(anterior) = &m.grafico {
+                    g.comparar = anterior.comparar && g.tem_base;
+                }
+                m.grafico = Some(g);
                 m.animacao = Some(anim);
+                // The graded run plays on the scene: the live sample has nothing to run
+                // for these decisions, and keeps the days already seen with them.
+                let rodadas = m.missao().missao.completar(&t.decisoes);
+                if m.previa.decisoes.as_ref() != Some(&rodadas) {
+                    m.previa.decisoes = Some(rodadas.clone());
+                    m.previa.dias.clear();
+                }
+                m.previa.na_cena = None;
+                m.previa.mudou = None;
+                m.decisoes_oficial = Some(rodadas);
                 app.progresso.registrar(&id, &res, t.dicas);
                 m.resultado = Some(res.clone());
                 m.rolar_resultado = true;
@@ -463,7 +483,7 @@ pub fn palco_fixo(app: &App, ui: &Ui) -> bool {
         && app
             .palco_altura
             .filter(|(i, _)| *i == m.indice)
-            .is_none_or(|(_, h)| h <= 0.62 * altura)
+            .is_none_or(|(_, h)| h <= 0.70 * altura)
 }
 
 /// The stage of the mission: the way back, the drawn statement and, after a run, the
@@ -475,6 +495,14 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     };
     let pacote = m.pacote.clone();
     let mc = &pacote.missoes[m.indice];
+    let previa = pacote.pacote.previa(&mc.missao);
+    let aluno = app
+        .config
+        .identidade
+        .as_ref()
+        .map(|a| a.registro.clone())
+        .unwrap_or_default();
+    crate::previa::quadro(m, previa, &aluno, app.executor.as_ref(), ui.ctx());
     let topo = ui.cursor().top();
     let solto = app.palco_solto;
     let (mut voltar, mut trocar) = (false, false);
@@ -487,6 +515,30 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
             ))
             .weak(),
         );
+        // The budget, always in sight with the scene: a bar, the cost and the limit.
+        if mc.cena.is_some()
+            && let Some(orc) = mc.missao.orcamento
+        {
+            let custo = mc.missao.custo(&m.tentativa.decisoes);
+            let cor = if custo > orc + 1e-9 { VERMELHO } else { VERDE };
+            let frase = texto::f(
+                texto::missao_custo_orcamento(),
+                &[&dinheiro(custo), &dinheiro(orc)],
+            );
+            ui.add_space(10.0);
+            let (r, p) = ui.allocate_painter(egui::vec2(120.0, 10.0), egui::Sense::hover());
+            p.rect_filled(
+                r.rect,
+                egui::CornerRadius::same(4),
+                ui.visuals().widgets.noninteractive.bg_stroke.color,
+            );
+            let mut cheio = r.rect;
+            cheio.set_width(r.rect.width() * (custo / orc.max(1e-9)).clamp(0.0, 1.0) as f32);
+            p.rect_filled(cheio, egui::CornerRadius::same(4), cor);
+            r.on_hover_text(&frase);
+            ui.colored_label(cor, format!("{} / {}", dinheiro(custo), dinheiro(orc)))
+                .on_hover_text(frase);
+        }
         // Pinned, the student may let the scene scroll with the page; let go, pin it back.
         if mc.cena.is_some() && (altura.is_some() || solto) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -502,26 +554,53 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     // The replay is of the decisions of its run: other decisions, no live scene.
     let viva = m.cena_viva && m.animacao.is_some();
     let atual = viva && m.tentativa.decisoes == m.decisoes_rodada;
-    let curta = crate::cena::desenhar(
+    // With the live sample, the result on the cards is the one of the decisions on the
+    // screen (a graded run of them, or else the day on the scene); without it, the last
+    // result stays, as before.
+    let completas = mc.missao.completar(&m.tentativa.decisoes);
+    let do_oficial = !previa || m.decisoes_oficial.as_ref() == Some(&completas);
+    let desenho = crate::cena::desenhar(
         ui,
         mc,
         &m.tentativa.decisoes,
-        m.resultado.as_ref(),
-        m.animacao.as_ref().filter(|_| atual),
-        altura,
+        &crate::cena::Palco {
+            resultado: m.resultado.as_ref().filter(|_| do_oficial),
+            viva: m.animacao.as_ref().filter(|_| atual),
+            altura,
+            dia: m
+                .previa
+                .dia_de(&completas)
+                .filter(|_| previa && !do_oficial),
+            botoes: true,
+        },
     );
+    let curta = desenho.curta;
+    for (id, v) in desenho.mudancas {
+        m.tentativa.decisoes.insert(id, v);
+    }
     if atual && let Some(a) = m.animacao.as_mut() {
         crate::grafico::linha_do_tempo(ui, a);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(texto::missao_sua_fabrica()).strong());
+            ui.label(RichText::new(texto::missao_sua_fabrica()).strong())
+                .on_hover_text(texto::cena_viva_legenda());
             a.controles(ui);
-            ui.label(RichText::new(texto::cena_viva_legenda()).weak());
+            // What the percentage of the tags is: on the row when it fits, and always on
+            // the hover of the title.
+            let legenda = RichText::new(texto::cena_viva_legenda()).weak();
+            let largura = egui::WidgetText::from(legenda.clone())
+                .into_galley(ui, None, f32::INFINITY, egui::TextStyle::Body)
+                .size()
+                .x;
+            if largura + 12.0 <= ui.max_rect().right() - ui.cursor().left() {
+                ui.label(legenda);
+            }
         });
         if curta {
             // Tags without the word of the state: the colours are told here.
             Animacao::legenda(ui);
         }
-    } else if viva {
+    } else if viva && !(previa && crate::previa::pode(m)) {
+        // With the live sample the day of the new decisions is already on its way.
         ui.label(RichText::new(texto::cena_viva_mudou()).color(AMARELO));
     }
     let indice = m.indice;
@@ -564,6 +643,10 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     };
     let mc = m.missao().clone();
     let missao = &mc.missao;
+    let tem_previa = m.pacote.pacote.previa(missao);
+    // The predictions the student confirms in this frame, kept in the progress after it.
+    let mut confirmar_previsao = false;
+    let mut confirmada = None;
     texto::markdown(ui, &mc.texto);
     if !missao.conceitos.is_empty() {
         let nomes: Vec<String> = missao
@@ -739,6 +822,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         secao(ui, texto::missao_previsao());
         ui.label(RichText::new(texto::prever_antes()).weak());
         let travada = m.previsao_travada;
+        confirmar_previsao = tem_previa && !travada;
         for p in &missao.previsao {
             ui.label(p.pergunta());
             ui.add_enabled_ui(!travada, |ui| match p {
@@ -809,6 +893,24 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         ui.add_space(6.0);
     }
 
+    if confirmar_previsao {
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    m.previsoes_completas(),
+                    egui::Button::new(texto::previa_confirmar()),
+                )
+                .on_hover_text(texto::previa_confirmar_dica())
+                .clicked()
+            {
+                m.previsao_travada = true;
+                confirmada = Some(m.tentativa.previsoes.clone());
+            }
+            ui.label(RichText::new(texto::previa_confirme()).weak());
+        });
+        ui.add_space(6.0);
+    }
+
     if !missao.alavancas.is_empty() {
         secao(ui, texto::missao_decisoes());
         for a in &missao.alavancas {
@@ -855,6 +957,15 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         ui.colored_label(VERMELHO, texto::f(texto::missao_restricao(), &[&motivo]));
     }
     if missao.tem_pecas() {
+        ui.add_space(6.0);
+    }
+
+    if tem_previa {
+        secao(ui, texto::previa_titulo());
+        let oficial = m.resultado.clone().filter(|_| {
+            m.decisoes_oficial.as_ref() == Some(&missao.completar(&m.tentativa.decisoes))
+        });
+        crate::previa::secao(ui, m, &aluno, executor.as_ref(), oficial.as_ref());
         ui.add_space(6.0);
     }
 
@@ -1108,6 +1219,17 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         .filter(|e| e.starts_with(prefixo_3d.as_str()))
     {
         ui.colored_label(VERMELHO, e);
+    }
+    if let Some(previsoes) = confirmada {
+        app.progresso.confirmar_previsao(&missao.id, &previsoes);
+        let id_pacote = app
+            .missao
+            .as_ref()
+            .map(|m| m.pacote.pacote.id.clone())
+            .unwrap_or_default();
+        if let Err(e) = app.perfil.salvar_progresso(&id_pacote, &app.progresso) {
+            app.mensagem = Some(texto::f(texto::missao_erro_salvar_progresso(), &[&e]));
+        }
     }
     let Some(i) = app.missao.as_ref().map(|m| m.indice) else {
         return;

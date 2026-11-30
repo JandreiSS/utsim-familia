@@ -301,6 +301,24 @@ impl Animacao {
         self.esquema(ui);
     }
 
+    /// The speeds offered, in simulated time per second of the screen: 1, 5, 20 and 60,
+    /// and, for a run that would still take over a minute at 60, a round one that shows it
+    /// in about forty seconds.
+    pub fn velocidades(&self) -> Vec<f64> {
+        let mut v = vec![1.0, 5.0, 20.0, 60.0];
+        if self.replay.stop_time / 60.0 > 60.0 {
+            let bruto = self.replay.stop_time / 40.0;
+            let potencia = 10f64.powf(bruto.log10().floor());
+            let rapido = [1.0, 2.0, 5.0, 10.0]
+                .into_iter()
+                .map(|m| m * potencia)
+                .find(|x| *x >= bruto)
+                .unwrap_or(10.0 * potencia);
+            v.push(rapido);
+        }
+        v
+    }
+
     /// Pause, restart, speed and the instant shown; advances the playback by the time of
     /// the frame. Called once a frame, by whoever draws the replay (the scheme or the scene).
     pub fn controles(&mut self, ui: &mut Ui) {
@@ -320,7 +338,7 @@ impl Animacao {
                 self.pausado = false;
             }
             ui.label(texto::vista_velocidade());
-            for v in [1.0, 5.0, 20.0, 60.0] {
+            for v in self.velocidades() {
                 if ui
                     .selectable_label((self.velocidade - v).abs() < 1e-9, format!("{v}×"))
                     .clicked()

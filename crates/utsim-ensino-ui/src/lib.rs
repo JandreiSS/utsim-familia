@@ -16,6 +16,7 @@ pub mod grafico;
 mod mapa;
 pub mod missao;
 pub mod pecas;
+pub mod previa;
 pub mod texto;
 pub mod turma;
 pub mod vista2d;
@@ -336,6 +337,11 @@ impl App {
                 if anterior.justificativas.len() == estado.tentativa.justificativas.len() {
                     estado.tentativa.justificativas = anterior.justificativas;
                 }
+            } else if let Some(confirmada) = self.progresso.previsao_confirmada(id) {
+                // No graded run yet, but the predictions were confirmed to see the factory
+                // run: they come back locked.
+                estado.tentativa.previsoes = confirmada.clone();
+                estado.previsao_travada = true;
                 estado.previsao_travada = true;
             } else {
                 // No attempt on record (another computer): the predictions stay open.

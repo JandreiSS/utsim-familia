@@ -461,7 +461,7 @@ replicação gravada toca sobre a imagem 3D, e a vista 2D esquemática fica para
 - **Palco fixo.** `missao::palco` desenha a volta à campanha, a cena e os controles da animação
   fora da área que rola, com a imagem limitada a 42 % da altura. O palco rola com a página em três
   casos: janela com menos de 600 pontos de altura, palco que no quadro anterior passou de 62 % dela
-  (a linha de dez estações, com os cartões em degraus) e "Soltar a cena" (`App::palco_solto`).
+  (a linha de dez estações, com os cartões em degraus; o limite passou a 70 % na ED3) e "Soltar a cena" (`App::palco_solto`).
 - **Etiquetas.** Cada etiqueta procura o lugar livre mais perto, um ou dois degraus abaixo ou acima,
   sem cobrir os cartões nem as outras. O lugar reservado tem a largura do maior texto possível,
   para a vizinha não pular quando o estado muda de palavra. Com máquinas mais próximas do que essa
@@ -498,9 +498,42 @@ Segunda fase do Ensino dinâmico (2026-11-30): o gráfico da replicação, ligad
 - **Ligações com tempo.** `Animacao` passou a tirar do objeto de origem a peça que está numa
   ligação com tempo (`Transit`), como o relatório faz.
 
-As fases seguintes do Ensino dinâmico: ED3, as decisões na própria cena e uma amostra ao vivo de uma
-replicação. ED4, previsão e confronto em toda rodada. ED5, dicas que apontam para o objeto. ED6,
-medalhas e domínio dos conceitos.
+### 5.3.3 Mãos na fábrica (ED3, feita)
+
+Terceira fase do Ensino dinâmico (2026-11-30): decidir na cena e ver a fábrica reagir.
+
+- **Botões nos cartões.** `cena::desenhar` recebe um `Palco` (resultado, animação, altura, a
+  replicação da amostra e `botoes`) e devolve um `Desenho` com as alavancas que o aluno mexeu.
+  `Alavanca::vizinho` dá o valor aceito seguinte ou anterior, e nenhum no fim da faixa.
+- **Orçamento à vista.** `missao::palco` desenha a barra do custo contra o orçamento acima da cena.
+- **A fábrica ao vivo** (`utsim-ensino-ui/src/previa.rs`). `motor::dia(m, aluno, decisões, k)` roda a
+  replicação `k` inteira (a duração e o aquecimento da missão), com o rastro. Ela é a replicação
+  `k` da rodada que dá a nota: todas as métricas são iguais (teste
+  `o_dia_e_uma_das_replicacoes_da_nota`). No código cada uma é um "dia"; a tela diz
+  "replicação", porque a rodada de uma missão pode ser de duas semanas de fábrica.
+- **Quando roda.** `previa::quadro`, a cada quadro: depois de 0,35 s com as decisões paradas, roda
+  a replicação 0 das decisões ainda não vistas. Nada roda antes da previsão confirmada, com uma
+  rodada de nota em andamento, nem com decisões que o portão recusa. Um resultado que chega para
+  decisões que já mudaram é jogado fora.
+- **Previsão confirmada.** O botão trava a previsão e a guarda no progresso
+  (`RegistroMissao::previsao`, fora do arquivo quando vazia). Ao reabrir a missão ela volta
+  travada, também sem nenhuma rodada de nota. Confirmar não conta tentativa nem libera missão.
+- **O que a cena mostra.** Com a amostra ligada, o cartão da medida mostra o resultado da rodada de
+  nota só quando ela é das decisões que estão na tela (`EstadoMissao::decisoes_oficial`). Senão,
+  mostra o valor da replicação da amostra, com a marca e sem borda de veredito.
+- **Faixa de pontos.** Um ponto por replicação vista, a meta, o lado que conta como atingido e,
+  depois da rodada de nota das mesmas decisões, a média com o intervalo.
+- **Onde vale.** `Pacote::previa(missao)`: nunca em prova, e só com `interacao.previa` do pacote
+  (padrão ligado) e `Missao::tem_previa` (o campo `previa` da missão ou, sem ele, missão sem
+  orçamento de rodadas, que não é de modelagem e tem alavancas ou peças). Os campos novos ficam
+  fora do arquivo quando dizem o padrão, e pacote antigo lê como antes.
+- **Velocidade.** `Animacao::velocidades`: 1, 5, 20 e 60 e, numa rodada que a 60 ainda levaria
+  mais de um minuto, uma velocidade redonda que a mostra em uns quarenta segundos. Na cena, só as
+  duas últimas peças de cada caminho são desenhadas em movimento.
+- **A nota não muda.** A amostra não grava tentativa nem diário, e o golden da campanha é o mesmo.
+
+As fases seguintes do Ensino dinâmico: ED4, previsão e confronto em toda rodada. ED5, dicas que
+apontam para o objeto. ED6, medalhas e domínio dos conceitos.
 
 ### 5.4 Modo 3D (híbrido)
 

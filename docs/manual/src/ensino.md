@@ -132,6 +132,18 @@ Numa cena com as máquinas muito próximas, como a linha de dez estações, a et
 
 As peças da animação são os quadrados na cor do app. As caixas e os produtos pintados na imagem são só o cenário. Um cartão pisca quando o número dele muda, e a medida corre até o valor novo. Se você mexer numa decisão depois da rodada, a animação para e avisa: ela é da rodada anterior, e a fábrica da tela já é outra. Simule de novo para vê-la.
 
+**Decidir na cena.** O cartão de cada alavanca tem os botões de menos e de mais (ou as setas, numa escolha entre opções). Um clique muda a decisão ali mesmo, sem descer até a lista de controles, que continua valendo. A barra no alto da cena mostra o custo das decisões contra o orçamento e fica vermelha quando ele estoura.
+
+**A fábrica ao vivo.** Depois de confirmar a previsão (o botão "Confirmar a previsão"; a partir daí ela não muda mais), cada mudança numa decisão roda a fábrica uma vez, em segundo plano, e mostra na cena e no gráfico. É uma replicação só, e a tela diz isso: o cartão da medida traz o valor com a marca "replicação 3: uma amostra", sem a borda verde ou vermelha, porque uma amostra não é o veredito. A nota continua vindo de todas as replicações, quando você aperta Simular.
+
+- "Outra replicação" roda a seguinte. Cada uma vira um ponto numa faixa, ao lado da meta. Os pontos se espalham: é por isso que o resultado vem com "±".
+- As replicações da amostra são as mesmas que a nota usa. Depois de simular, a faixa mostra a média de todas, com o intervalo, por cima dos pontos que você já viu.
+- Numa fábrica em que nada varia (a linha balanceada no papel, da missão 4.1), as replicações saem iguais, e a tela avisa.
+- A replicação da amostra é a rodada inteira da missão. Quando ela é longa, a animação ganha uma velocidade a mais, que a mostra em cerca de quarenta segundos.
+- Decisões que passam do orçamento, ou que a missão não aceita, não rodam.
+
+A amostra não aparece numa prova, numa missão que conta as rodadas (ali a lição é planejar o experimento), numa missão de modelagem nem numa só de dados. O professor pode desligá-la no pacote (`interacao: (previa: false)` no `pacote.ron`) ou numa missão (`previa: Some(false)`), por exemplo para comparar duas turmas.
+
 **A fila no tempo.** Sob o resultado, um gráfico mostra a mesma replicação ao longo do tempo: quantas peças esperavam em cada fila e quantas estavam no sistema (em espera e em trabalho). Ele acompanha a animação. A parte já mostrada fica forte, o resto fica apagado, e uma linha vertical marca o instante. Clique ou arraste sobre o gráfico para levar a animação, e a cena, a outro instante. Com o cursor parado sobre ele, aparecem os números de todas as séries naquele instante.
 
 Com "Comparar com o estado inicial" marcado, o estado inicial fica ao lado da sua tentativa, na mesma escala. Na missão 1.1, por exemplo, a fila da furação sobe sem parar no estado inicial e fica rente ao chão depois da segunda máquina. A comparação só aparece quando as decisões da rodada são diferentes das iniciais. A tabela sob o gráfico dá a média no tempo e o máximo de cada série, antes e depois. Num modelo com mais de quatro filas, o gráfico mostra as quatro maiores.

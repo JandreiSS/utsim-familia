@@ -306,6 +306,114 @@ fn grafico_da_fila_leva_a_animacao() {
     assert!(g.linhas.iter().all(|l| l.base.is_none()));
 }
 
+/// The live sample (ED3): once the predictions are confirmed, each change of a decision
+/// runs one day of factory and plays it on the scene, without a grade; "another day" adds
+/// a dot; the graded run keeps the days seen; nothing runs over the budget.
+#[test]
+fn amostra_ao_vivo_um_dia_de_fabrica() {
+    use utsim_ensino_ui::previa;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    app.abrir_missao(0);
+    // The predictions come first: nothing runs before they are confirmed.
+    frames(&mut app, &ctx, 40);
+    {
+        let m = app.missao.as_mut().unwrap();
+        assert!(!previa::pode(m));
+        assert!(m.animacao.is_none() && m.previa.dias.is_empty());
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.previsao_travada = true;
+    }
+    // Confirmed: the factory as it is runs by itself, after the short wait.
+    frames(&mut app, &ctx, 2);
+    assert!(app.missao.as_ref().unwrap().previa.dias.is_empty());
+    frames(&mut app, &ctx, 40);
+    {
+        let m = app.missao.as_mut().unwrap();
+        let iniciais = m.missao().missao.decisoes_iniciais();
+        assert_eq!(m.previa.decisoes.as_ref(), Some(&iniciais));
+        assert_eq!(m.previa.dias.len(), 1);
+        assert_eq!(m.previa.na_cena, Some(0));
+        assert!(m.animacao.is_some() && m.cena_viva);
+        // A whole day: the run of the mission, not the short recording of a graded run.
+        let fim = m.animacao.as_ref().unwrap().replay.stop_time;
+        assert_eq!(fim, m.missao().modelo.run.stop_time);
+        // No grade, no attempt.
+        assert!(m.resultado.is_none() && m.rodadas == 0);
+        // The initial state has nothing to compare with.
+        assert!(!m.grafico.as_ref().unwrap().tem_base);
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+    }
+    assert!(app.progresso.registro("ato1/furadeira").is_none());
+    assert!(Perfil::em(dir.path()).diario().is_empty());
+
+    // A change of decision: the day of the new factory.
+    frames(&mut app, &ctx, 40);
+    let um_dia = {
+        let m = app.missao.as_mut().unwrap();
+        assert_eq!(m.previa.decisoes.as_ref().unwrap()["furacao"], 2.0);
+        assert_eq!(m.previa.dias.len(), 1, "os dias da decisão anterior saem");
+        assert!(m.grafico.as_ref().unwrap().tem_base);
+        let v = m.previa.dias[0].1[0].expect("a permanência do dia");
+        // Another day: another dot, another value.
+        let d = m.previa.decisoes.clone().unwrap();
+        previa::iniciar(m, d, 1, "2027001", &NaHora, &ctx);
+        v
+    };
+    frames(&mut app, &ctx, 3);
+    {
+        let m = app.missao.as_mut().unwrap();
+        assert_eq!(m.previa.dias.len(), 2);
+        assert_eq!(m.previa.na_cena, Some(1));
+        let outro = m.previa.dias[1].1[0].unwrap();
+        assert!((outro - um_dia).abs() > 1e-6, "dois dias iguais: {outro}");
+        // Over the budget: nothing runs, the days stay.
+        m.tentativa.decisoes.insert("corte".into(), 2.0);
+    }
+    frames(&mut app, &ctx, 40);
+    {
+        let m = app.missao.as_mut().unwrap();
+        assert_eq!(m.previa.decisoes.as_ref().unwrap()["corte"], 1.0);
+        assert_eq!(m.previa.dias.len(), 2);
+        m.tentativa.decisoes.insert("corte".into(), 1.0);
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    // The graded run: the grade is the one of before, and the days seen stay as dots.
+    frames(&mut app, &ctx, 40);
+    let m = app.missao.as_ref().unwrap();
+    let r = m.resultado.as_ref().expect("resultado");
+    assert!(r.resolvida && r.estrelas == 3 && r.nota == 100.0, "{r:#?}");
+    assert_eq!(m.previa.dias.len(), 2);
+    assert_eq!(m.previa.na_cena, None);
+    assert_eq!(m.decisoes_oficial, m.previa.decisoes);
+    // The mean of the grade is around the days seen.
+    let media = r.metricas[0].aluno.media;
+    assert!(
+        (media - um_dia).abs() < 10.0,
+        "média {media}, um dia {um_dia}"
+    );
+
+    // The confirmed predictions come back locked, also before any graded run.
+    let dir2 = tempfile::tempdir().unwrap();
+    let mut outro = app_em(dir2.path());
+    outro.salvar_identidade("Beto Souza", "2027002", "");
+    let previsoes =
+        std::collections::BTreeMap::from([("gargalo".to_string(), RespostaPrevisao::Escolha(2))]);
+    outro
+        .progresso
+        .confirmar_previsao("ato1/furadeira", &previsoes);
+    outro.abrir_missao(0);
+    let m = outro.missao.as_ref().unwrap();
+    assert!(m.previsao_travada && m.rodadas == 0);
+    assert_eq!(m.tentativa.previsoes, previsoes);
+    frames(&mut outro, &ctx, 2);
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

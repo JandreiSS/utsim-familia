@@ -73,7 +73,10 @@ pub(crate) fn atos(app: &App, ui: &mut Ui) -> Option<Clique> {
                     numero: numero_missao(&p, i),
                     titulo: &m.missao.titulo,
                     // An exam shows no grade before the teacher's correction.
-                    reg: app.progresso.registro(&m.missao.id).filter(|_| !prova),
+                    reg: app
+                        .progresso
+                        .registro(&m.missao.id)
+                        .filter(|r| !prova && r.tentativas > 0),
                     bloqueio,
                     proxima: proxima == Some(i),
                 };

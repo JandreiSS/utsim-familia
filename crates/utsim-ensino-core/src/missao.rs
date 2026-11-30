@@ -89,6 +89,11 @@ pub struct Missao {
     /// writes the data as CSV and opens the installed app.
     #[serde(default)]
     pub analisar_em: Vec<String>,
+    /// The live sample: as the student moves a lever, one day of factory runs and plays on
+    /// the scene. `None` follows the rule of [`Missao::tem_previa`]; the mission says
+    /// `Some(false)` to turn it off, or `Some(true)` to have it where the rule says no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previa: Option<bool>,
     /// The drawn statement: the 3D picture of the process and the cards pinned to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cena: Option<crate::cena::Cena>,
@@ -367,6 +372,19 @@ impl Alavanca {
     pub fn aceita(&self, v: f64) -> bool {
         self.valores().iter().any(|x| (x - v).abs() < 1e-9)
     }
+    /// The accepted value one step above `v` (`sentido` above zero) or below it; `None`
+    /// at the end of the range. It is what a click on the plus or the minus of the lever
+    /// gives.
+    pub fn vizinho(&self, v: f64, sentido: i32) -> Option<f64> {
+        let vs = self.valores();
+        let i = vs
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (a.1 - v).abs().total_cmp(&(b.1 - v).abs()))?
+            .0;
+        let j = i as i64 + sentido.signum() as i64;
+        usize::try_from(j).ok().and_then(|j| vs.get(j).copied())
+    }
     /// Cost of decision `v`.
     pub fn custo(&self, v: f64) -> f64 {
         match self {
@@ -562,6 +580,18 @@ pub struct Animacao {
 }
 
 impl Missao {
+    /// Whether the mission has the live sample (one day of factory as the levers move):
+    /// what it says in `previa` or, when it says nothing, yes, unless it counts the runs
+    /// (there the lesson is to plan the experiment) or has nothing to move over a model
+    /// that runs (a modelling mission, a mission of data only).
+    pub fn tem_previa(&self) -> bool {
+        self.previa.unwrap_or_else(|| {
+            self.rodadas.orcamento.is_none()
+                && self.modelagem.is_none()
+                && (!self.alavancas.is_empty() || self.tem_pecas())
+        })
+    }
+
     pub fn conjunto(&self, id: &str) -> Option<&crate::questoes::ConjuntoMissao> {
         self.dados.iter().find(|c| c.id == id)
     }

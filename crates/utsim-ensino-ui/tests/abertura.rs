@@ -68,6 +68,7 @@ fn abertura_picture() {
                 estrelas,
                 resolvida,
                 dicas: 0,
+                ..Default::default()
             },
         );
     }
