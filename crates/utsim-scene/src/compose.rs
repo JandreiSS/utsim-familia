@@ -114,6 +114,47 @@ pub struct SceneOptions<'a> {
     pub model: Option<&'a Model>,
 }
 
+/// The first `records` records of `replay` (all of them when it has fewer), with the rest
+/// of the replay as it is; a run without a stop time ends, for the start too, at the last
+/// record of the whole, so both have the same length. See [`Scene::build_head`].
+pub fn head(replay: &Replay, records: usize) -> Replay {
+    let n = records.min(replay.records.len());
+    let stop_time = if replay.stop_time.is_finite() {
+        replay.stop_time
+    } else {
+        replay.records.last().map_or(0.0, |r| r.t)
+    };
+    Replay {
+        model: replay.model.clone(),
+        replication: replay.replication,
+        stop_time,
+        blocks: replay.blocks.clone(),
+        connections: replay.connections.clone(),
+        records: replay.records[..n].to_vec(),
+        report: replay.report.clone(),
+        fluids: replay.fluids.clone(),
+        floor_color: replay.floor_color.clone(),
+    }
+}
+
+/// Until when the start of a trace of `records` records answers as the whole trace: the
+/// time of the first record left out (every record before it is in), `+inf` when none is.
+pub fn head_end(replay: &Replay, records: usize) -> f64 {
+    replay.records.get(records).map_or(f64::INFINITY, |r| r.t)
+}
+
+/// Highest slot used in each rack block, from the `Slot` events (no item lookup).
+fn max_slots(replay: &Replay) -> HashMap<usize, usize> {
+    let mut out: HashMap<usize, usize> = HashMap::new();
+    for r in &replay.records {
+        if let utsim_core::TraceEvent::Slot { block, slot, .. } = r.event {
+            let m = out.entry(block).or_insert(0);
+            *m = (*m).max(slot);
+        }
+    }
+    out
+}
+
 impl Default for SceneOptions<'_> {
     fn default() -> Self {
         SceneOptions {
@@ -252,7 +293,40 @@ impl Scene {
     /// Indexes `replay` and places everything (model positions, or an automatic layout
     /// when every object sits at the origin).
     pub fn build(replay: &Replay, opts: &SceneOptions) -> Scene {
-        let mut timeline = Timeline::build(replay, opts.transit);
+        Self::build_with(replay, None, opts)
+    }
+
+    /// The scene of the start of a trace ([`head`] of `whole`), for a playback that opens
+    /// before the whole trace is indexed: it answers as the scene of `whole` until
+    /// [`Scene::head_until`], and its fixed parts (the rack sizes, which come from the
+    /// highest slot used) are those of `whole`, so the scene of `whole` can take its place
+    /// without changing what is drawn.
+    pub fn build_head(head: &Replay, whole: &Replay, opts: &SceneOptions) -> Scene {
+        Self::build_with(head, Some(whole), opts)
+    }
+
+    /// Until when the scene of the start of `whole` ([`Scene::build_head`] of
+    /// [`head`]`(whole, records)`) answers as the scene of `whole`: the first record left
+    /// out ([`head_end`]) or, earlier, the creation of an item whose visual transit the
+    /// start cannot know yet ([`Timeline::settled_until`]). What happens next may already
+    /// shape a frame just before it (the end of a move, of a state): a playback stays a
+    /// little before.
+    pub fn head_until(&self, whole: &Replay, records: usize) -> f64 {
+        head_end(whole, records).min(self.timeline.settled_until())
+    }
+
+    fn build_with(replay: &Replay, whole: Option<&Replay>, opts: &SceneOptions) -> Scene {
+        let mut timeline = match whole {
+            Some(w) => Timeline::build_head(replay, w, opts.transit),
+            None => Timeline::build(replay, opts.transit),
+        };
+        // Rack sizes: the highest slot used in the whole trace.
+        let slots: HashMap<usize, usize> = match whole {
+            Some(w) => max_slots(w),
+            None => (0..replay.blocks.len())
+                .filter_map(|b| timeline.max_slot(b).map(|m| (b, m)))
+                .collect(),
+        };
         // Hidden blocks come after the objects; they are left out of the layout and
         // parked on the first object.
         let objects = replay
@@ -297,7 +371,7 @@ impl Scene {
                 }
                 from_model.or(match block.kind.as_str() {
                     "Conveyor" => Some(Handling::Conveyor(BeltParams::default())),
-                    "Rack" => Some(Handling::Rack(RackParams::guess(timeline.max_slot(b)))),
+                    "Rack" => Some(Handling::Rack(RackParams::guess(slots.get(&b).copied()))),
                     _ => None,
                 })
             })

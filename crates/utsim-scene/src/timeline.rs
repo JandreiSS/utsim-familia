@@ -8,7 +8,12 @@
 //! of an instant are applied). Transfers are instantaneous in the simulation; for the
 //! eye, a `Moved` event is drawn as a *transit* from `from` to `to` that starts at the
 //! event time and lasts `transit` time units (never past the item's next event). The
-//! simulation-true content counts already include a transiting item in `to`.
+//! simulation-true content counts already include a transiting item in `to`. With
+//! [`TransitSetting::Auto`], `transit` is 0.4 x the median of the item's first
+//! [`ITEM_GAPS`] gaps between steps (an item without gaps: the median of the gaps at the
+//! start of the trace, [`TRANSIT_SAMPLE_RECORDS`]). Neither needs the whole trace, so the
+//! index of the start of a trace ([`Timeline::build_head`]) answers as the index of the
+//! whole for its items that already have those gaps ([`Timeline::settled_until`]).
 //!
 //! Mobile resources (phase 4). Moves into or out of a transporter are real pick-ups
 //! and drop-offs, so they get no visual transit: the item simply sits inside the
@@ -347,6 +352,37 @@ struct ItemPass {
     index: FxMap<u64, usize>,
 }
 
+/// Positive gaps between the steps of each item in the first `sample` records of
+/// `replay`, in trace order.
+fn sample_gaps(replay: &Replay, sample: usize) -> Vec<f64> {
+    let mut last: FxMap<u64, f64> = FxMap::default();
+    let mut gaps = Vec::new();
+    for rec in replay.records.iter().take(sample) {
+        let Some(key) = step_item(&rec.event) else {
+            continue;
+        };
+        if let Some(prev) = last.insert(key, rec.t)
+            && rec.t > prev
+        {
+            gaps.push(rec.t - prev);
+        }
+    }
+    gaps
+}
+
+/// The item whose own step `event` is (the item a `Packed` puts away, not its container).
+fn step_item(event: &TraceEvent) -> Option<u64> {
+    match event {
+        TraceEvent::Created { item, .. }
+        | TraceEvent::Moved { item, .. }
+        | TraceEvent::Transit { item, .. }
+        | TraceEvent::Packed { item, .. }
+        | TraceEvent::Unpacked { item, .. }
+        | TraceEvent::Destroyed { item } => Some(*item),
+        _ => None,
+    }
+}
+
 impl ItemPass {
     fn run(replay: &Replay, n_blocks: usize) -> Self {
         let mut items: Vec<ItemTrack> = Vec::new();
@@ -357,23 +393,24 @@ impl ItemPass {
         // Steps of the last item that left: room for a new item's steps (the items of a
         // line take the same path), so the vectors do not grow step by step.
         let mut hint = 0usize;
-        let mut of = |key: u64, items: &mut Vec<ItemTrack>, hint: usize| {
-            dense(&mut index, key, || {
-                let mut it = new_item();
-                it.steps.reserve_exact(hint);
-                items.push(it);
-            })
-        };
+        let of =
+            |key: u64, index: &mut FxMap<u64, usize>, items: &mut Vec<ItemTrack>, hint: usize| {
+                dense(index, key, || {
+                    let mut it = new_item();
+                    it.steps.reserve_exact(hint);
+                    items.push(it);
+                })
+            };
         for rec in &replay.records {
             let t = rec.t;
             match &rec.event {
                 TraceEvent::Created { item, block } => {
-                    let i = of(*item, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
                     items[i].created = items[i].created.min(t);
                     items[i].steps.push((t, ItemStep::Created(small(*block))));
                 }
                 TraceEvent::Moved { item, from, to } => {
-                    let i = of(*item, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
                     if items[i].created.is_infinite() {
                         items[i].created = t;
                     }
@@ -391,7 +428,7 @@ impl ItemPass {
                     ));
                 }
                 TraceEvent::Transit { item, from, to, .. } => {
-                    let i = of(*item, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
                     let k = n_flights;
                     n_flights += 1;
                     items[i].steps.push((
@@ -404,31 +441,30 @@ impl ItemPass {
                     ));
                 }
                 TraceEvent::Packed { item, container } => {
-                    let i = of(*item, &mut items, hint);
-                    let c = of(*container, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
+                    let c = of(*container, &mut index, &mut items, hint);
                     items[i].steps.push((t, ItemStep::Packed(small(c))));
                 }
                 TraceEvent::Unpacked { item, block } => {
-                    let i = of(*item, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
                     items[i].steps.push((t, ItemStep::Unpacked(small(*block))));
                 }
                 TraceEvent::Destroyed { item } => {
-                    let i = of(*item, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
                     items[i].steps.push((t, ItemStep::Destroyed));
                     items[i].destroyed = items[i].destroyed.min(t);
                     hint = items[i].steps.len();
                 }
                 TraceEvent::Slot { item, .. } => {
-                    of(*item, &mut items, hint);
+                    of(*item, &mut index, &mut items, hint);
                 }
                 TraceEvent::ItemType { item, item_type } => {
-                    let i = of(*item, &mut items, hint);
+                    let i = of(*item, &mut index, &mut items, hint);
                     items[i].item_type = Some(*item_type);
                 }
                 _ => {}
             }
         }
-        drop(of);
         for it in &mut items {
             if it.steps.capacity() > it.steps.len() + it.steps.len() / 8 {
                 it.steps.shrink_to_fit();
@@ -723,6 +759,9 @@ pub struct Timeline {
     event_times: Vec<f64>,
     n_records: usize,
     transit_default: f64,
+    /// Creation of the first item still in the trace without its first [`ITEM_GAPS`] gaps
+    /// (`+inf`: none).
+    settled: f64,
     /// Per block: whether it is a mobile resource.
     mobile: Vec<bool>,
     /// Per block: whether the moves into and out of it are drawn as a transit (neither a
@@ -816,16 +855,48 @@ fn median(values: &mut [f64]) -> Option<f64> {
     Some(*values.select_nth_unstable_by(mid, f64::total_cmp).1)
 }
 
-/// Steps of the trace up to which the default transit time looks at every item's gaps.
-const GAP_SAMPLE: usize = 1_000_000;
+/// Records at the start of a trace whose step gaps give the visual transit of the items
+/// without gaps of their own ([`TransitSetting::Auto`]).
+pub const TRANSIT_SAMPLE_RECORDS: usize = 1_000_000;
+
+/// Gaps between steps of an item that give its visual transit ([`TransitSetting::Auto`]):
+/// its first ones, so the transit is known as soon as the item made them.
+pub const ITEM_GAPS: usize = 16;
 
 impl Timeline {
     pub fn build(replay: &Replay, setting: TransitSetting) -> Self {
-        Self::build_with(replay, setting, replay.records.len() >= PARALLEL_RECORDS)
+        Self::build_with(
+            replay,
+            setting,
+            replay.records.len() >= PARALLEL_RECORDS,
+            TRANSIT_SAMPLE_RECORDS,
+            replay,
+        )
     }
 
-    /// [`Self::build`], with the passes on threads or not.
-    fn build_with(replay: &Replay, setting: TransitSetting, parallel: bool) -> Self {
+    /// The index of `head`, the start of `whole` ([`crate::compose::head`]): the transit of
+    /// the items without gaps comes from `whole`, so the index answers as the one of
+    /// `whole` until [`Self::settled_until`] and the end of `head`.
+    pub fn build_head(head: &Replay, whole: &Replay, setting: TransitSetting) -> Self {
+        Self::build_with(
+            head,
+            setting,
+            head.records.len() >= PARALLEL_RECORDS,
+            TRANSIT_SAMPLE_RECORDS,
+            whole,
+        )
+    }
+
+    /// [`Self::build`], with the passes on threads or not; the transit of the items without
+    /// gaps from the first `sample` records of `source` (the trace itself, or the whole one
+    /// `replay` is the start of).
+    fn build_with(
+        replay: &Replay,
+        setting: TransitSetting,
+        parallel: bool,
+        sample: usize,
+        source: &Replay,
+    ) -> Self {
         let n_blocks = replay.blocks.len();
         let mobile: Vec<bool> = replay
             .blocks
@@ -897,53 +968,39 @@ impl Timeline {
         let span = if span.is_finite() { span } else { 0.0 };
         let (lo, hi) = ((span * 1e-4).max(1e-9), (span / 50.0).max(1e-9));
 
-        // Global fallback: median positive gap over all items.
+        // Items without gaps: 0.4 x the median gap between the steps of the items at the
+        // start of the trace (of the whole one, for the start of a trace).
         let global_default = match setting {
             TransitSetting::Auto => {
-                // A long trace (millions of steps) takes the median of a sample of the
-                // items, spread over the run: the same value within the sampling, without
-                // a vector of every gap.
-                let steps: usize = items.iter().map(|it| it.steps.len()).sum();
-                let every = (steps / GAP_SAMPLE).max(1);
-                let mut all_gaps: Vec<f64> = Vec::new();
-                for it in items.iter().step_by(every) {
-                    all_gaps.extend(positive_gaps(&it.steps));
-                }
-                (0.4 * median(&mut all_gaps).unwrap_or(hi)).clamp(lo, hi)
+                let mut gaps = sample_gaps(source, sample);
+                (0.4 * median(&mut gaps).unwrap_or(hi)).clamp(lo, hi)
             }
             // Not used with a fixed transit time.
             TransitSetting::Fixed(_) => hi,
         };
-        let item_transit = |part: &mut [ItemTrack]| {
-            let mut gaps: Vec<f64> = Vec::new();
-            for it in part {
-                it.transit = match setting {
-                    TransitSetting::Fixed(v) => v.max(0.0),
-                    TransitSetting::Auto => {
-                        gaps.clear();
-                        gaps.extend(
-                            it.steps
-                                .windows(2)
-                                .map(|w| w[1].0 - w[0].0)
-                                .filter(|g| *g > 0.0),
-                        );
-                        median(&mut gaps).map_or(global_default, |m| (0.4 * m).clamp(lo, hi))
-                    }
-                };
+        // Each item: 0.4 x the median of its first gaps. An item still in the trace without
+        // them may get another transit from a longer trace: the index answers as that one
+        // only before such an item is created.
+        let mut settled = f64::INFINITY;
+        let mut gaps: Vec<f64> = Vec::with_capacity(ITEM_GAPS);
+        for it in &mut items {
+            gaps.clear();
+            gaps.extend(
+                it.steps
+                    .windows(2)
+                    .map(|w| w[1].0 - w[0].0)
+                    .filter(|g| *g > 0.0)
+                    .take(ITEM_GAPS),
+            );
+            if gaps.len() < ITEM_GAPS && it.destroyed == f64::INFINITY {
+                settled = settled.min(it.created);
             }
-        };
-        if !parallel {
-            item_transit(&mut items);
-        } else {
-            // Each item on its own: the medians split over the threads.
-            let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let chunk = items.len().div_ceil(workers.clamp(1, 8)).max(1);
-            let f = &item_transit;
-            std::thread::scope(|s| {
-                for part in items.chunks_mut(chunk) {
-                    s.spawn(move || f(part));
+            it.transit = match setting {
+                TransitSetting::Fixed(v) => v.max(0.0),
+                TransitSetting::Auto => {
+                    median(&mut gaps).map_or(global_default, |m| (0.4 * m).clamp(lo, hi))
                 }
-            });
+            };
         }
         // Pick-ups and drop-offs by a carrier are not tweened (see module docs).
         let tween: Vec<bool> = (0..n_blocks)
@@ -976,6 +1033,7 @@ impl Timeline {
             event_times,
             n_records: replay.records.len(),
             transit_default,
+            settled,
             mobile,
             tween,
             legs,
@@ -1144,6 +1202,14 @@ impl Timeline {
         }
         let gap = track.steps.get(k + 1).map_or(f64::INFINITY, |s| s.0 - here);
         track.transit.min(gap)
+    }
+
+    /// Until when this index, of the start of a trace ([`Self::build_head`]), surely
+    /// answers as the index of the whole for the visual transits: the creation of the first
+    /// item still in the trace that has not made its first [`ITEM_GAPS`] gaps (a longer
+    /// trace may give it another transit); `+inf` when there is none.
+    pub fn settled_until(&self) -> f64 {
+        self.settled
     }
 
     /// Global default transit length (informational, for the UI).
@@ -1327,15 +1393,6 @@ impl Timeline {
     }
 }
 
-/// Positive gaps between consecutive step times.
-fn positive_gaps(steps: &[(f64, ItemStep)]) -> Vec<f64> {
-    steps
-        .windows(2)
-        .map(|w| w[1].0 - w[0].0)
-        .filter(|g| *g > 0.0)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1437,8 +1494,20 @@ mod tests {
     fn the_parallel_build_is_the_sequential_one() {
         for text in [MODEL, include_str!("../../../examples/agvs.ron")] {
             let rep = replay_of(text);
-            let one = Timeline::build_with(&rep, TransitSetting::Auto, false);
-            let par = Timeline::build_with(&rep, TransitSetting::Auto, true);
+            let one = Timeline::build_with(
+                &rep,
+                TransitSetting::Auto,
+                false,
+                TRANSIT_SAMPLE_RECORDS,
+                &rep,
+            );
+            let par = Timeline::build_with(
+                &rep,
+                TransitSetting::Auto,
+                true,
+                TRANSIT_SAMPLE_RECORDS,
+                &rep,
+            );
             let sorted = |m: &HashMap<usize, Vec<Handoff>>| {
                 let mut v: Vec<_> = m.iter().map(|(k, v)| (*k, format!("{v:?}"))).collect();
                 v.sort();
@@ -1454,6 +1523,31 @@ mod tests {
             assert_eq!(one.n_travels, par.n_travels);
             assert!(one.item_count() > 0);
         }
+    }
+
+    /// The start of a trace has the transits of the whole: the items without gaps take it
+    /// from the start of the whole, and each settled item from its own first gaps.
+    #[test]
+    fn the_start_of_a_trace_has_the_transits_of_the_whole() {
+        let rep = replay_of(MODEL);
+        let whole = Timeline::build(&rep, TransitSetting::Auto);
+        let n = rep.records.len();
+        for k in [n / 4, n / 2, n - 1] {
+            let start = crate::compose::head(&rep, k);
+            let early = Timeline::build_head(&start, &rep, TransitSetting::Auto);
+            assert_eq!(early.transit_default, whole.transit_default, "{k}");
+            let settled = early.settled_until();
+            let mut checked = 0;
+            for (a, b) in early.items.iter().zip(&whole.items) {
+                if a.created < settled {
+                    assert_eq!(a.transit, b.transit, "{k}");
+                    checked += 1;
+                }
+            }
+            assert!(checked > 0, "{k}");
+        }
+        let fixed = Timeline::build(&rep, TransitSetting::Fixed(0.4));
+        assert!(fixed.items.iter().all(|it| it.transit == 0.4));
     }
 
     #[test]
