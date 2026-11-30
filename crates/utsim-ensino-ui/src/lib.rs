@@ -443,8 +443,29 @@ impl App {
         {
             missao::aplicar_rodada(self, r);
         }
-        if let Some(a) = self.areia.as_mut() {
-            a.receber();
+        // A comparison of two different scenarios in the sandbox: the medal of the
+        // experiment of that mission.
+        if let Some(a) = self.areia.as_mut()
+            && a.receber()
+            && a.a != a.b
+        {
+            let pacote = a.pacote.clone();
+            let id = pacote.missoes[a.indice].missao.id.clone();
+            if pacote.pacote.prova.is_none()
+                && pacote.pacote.interacao.medalhas
+                && self.progresso.marcar_experimento(&id)
+            {
+                self.mensagem = Some(texto::f(
+                    texto::medalha_nova(),
+                    &[&texto::medalha_cientista()],
+                ));
+                if let Err(e) = self
+                    .perfil
+                    .salvar_progresso(&pacote.pacote.id, &self.progresso)
+                {
+                    self.mensagem = Some(texto::f(texto::missao_erro_salvar_progresso(), &[&e]));
+                }
+            }
         }
         self.professor.receber();
     }
@@ -531,6 +552,19 @@ impl App {
             ui.colored_label(ROXO, texto_prova(&pr, aberta, (self.relogio)()));
         }
         self.atalhos_de_pacotes(ui);
+        // The mastery of the concepts: what the student already holds and what is still
+        // to come (not in an exam).
+        if p.pacote.prova.is_none() && p.pacote.interacao.medalhas {
+            let dominio = utsim_ensino_core::medalhas::dominio(&p, &self.progresso);
+            if !dominio.is_empty() {
+                egui::CollapsingHeader::new(texto::dominio_titulo()).show(ui, |ui| {
+                    ui.label(RichText::new(texto::dominio_texto()).weak());
+                    for d in &dominio {
+                        mapa::barra_de_dominio(ui, d, true);
+                    }
+                });
+            }
+        }
         ui.add_space(8.0);
         let (mut abrir, mut areia) = (None, None);
         match mapa::atos(self, ui) {
@@ -637,6 +671,11 @@ impl App {
         ui.heading(texto::aba_glossario());
         ui.label(texto::glossario_texto());
         let Some(p) = self.pacote.clone() else { return };
+        let dominio = if p.pacote.prova.is_none() && p.pacote.interacao.medalhas {
+            utsim_ensino_core::medalhas::dominio(&p, &self.progresso)
+        } else {
+            Vec::new()
+        };
         for t in &p.glossario.termos {
             let usado: Vec<String> = p
                 .missoes
@@ -648,6 +687,9 @@ impl App {
             ui.add_space(4.0);
             ui.label(RichText::new(&t.nome).strong());
             ui.label(&t.texto);
+            if let Some(d) = dominio.iter().find(|d| d.conceito == t.id) {
+                mapa::barra_de_dominio(ui, d, false);
+            }
             let mut rodape = String::new();
             if !usado.is_empty() {
                 rodape.push_str(&texto::f(texto::glossario_missoes(), &[&usado.join(", ")]));

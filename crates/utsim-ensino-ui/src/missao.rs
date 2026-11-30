@@ -885,6 +885,28 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         m.indice + 1 < m.pacote.missoes.len() && app.progresso.liberada(&m.pacote, m.indice + 1)
     });
     let mut seguir: Option<bool> = None;
+    // The medals of this mission: each with whether the student has it, and the next one
+    // to go for (read before the mission is borrowed).
+    let (medalhas, convite) = app
+        .missao
+        .as_ref()
+        .filter(|m| m.pacote.pacote.prova.is_none() && m.pacote.pacote.interacao.medalhas)
+        .map(|m| {
+            let mc = m.missao();
+            let reg = app.progresso.registro(&mc.missao.id);
+            let lista: Vec<(utsim_ensino_core::medalhas::Medalha, bool)> =
+                utsim_ensino_core::medalhas::possiveis(mc)
+                    .into_iter()
+                    .map(|x| (x, reg.is_some_and(|r| r.medalhas.contains(&x))))
+                    .collect();
+            let convite = reg.filter(|r| r.resolvida).and_then(|_| {
+                utsim_ensino_core::medalhas::ainda_possiveis(mc, &app.progresso)
+                    .first()
+                    .copied()
+            });
+            (lista, convite)
+        })
+        .unwrap_or_default();
     // The trail of the graded runs of this mission (read before the mission is borrowed).
     let trilha: Vec<utsim_ensino_core::progresso::Passo> = app
         .missao
@@ -1496,6 +1518,10 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
             }
             m.foco = Some((objeto, ui.input(|i| i.time) + 6.0));
         }
+        // The medals of the mission, and the next one to go for.
+        if prova.is_none() {
+            crate::mapa::medalhas_da_missao(ui, &medalhas, convite);
+        }
         // Solved: the next step right under the grade, not after the animation.
         if prova.is_none() && r.resolvida {
             ui.add_space(4.0);
@@ -1870,14 +1896,21 @@ impl EstadoAreia {
         }
     }
 
-    pub fn receber(&mut self) {
+    /// Takes the comparison that finished. Returns whether one arrived with a result.
+    pub fn receber(&mut self) -> bool {
         let Some(r) = self.trabalho.as_ref().and_then(|t| t.rx.try_recv().ok()) else {
-            return;
+            return false;
         };
         self.trabalho = None;
         match r {
-            Ok(v) => self.resultado = Some(v),
-            Err(e) => self.erro = Some(e),
+            Ok(v) => {
+                self.resultado = Some(v);
+                true
+            }
+            Err(e) => {
+                self.erro = Some(e);
+                false
+            }
         }
     }
 

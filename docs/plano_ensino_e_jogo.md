@@ -578,7 +578,29 @@ Quinta fase do Ensino dinâmico (2026-11-30): a ajuda chega onde o aluno está o
 - **Chaves do pacote.** `Interacao` ganhou `apostas` (a confiança e a aposta da ED4) e
   `dicas_na_cena`, as duas ligadas por padrão e fora do arquivo quando no padrão.
 
-A fase seguinte do Ensino dinâmico: ED6, medalhas e domínio dos conceitos.
+### 5.3.6 Medalhas e domínio dos conceitos (ED6, feita)
+
+Sexta fase do Ensino dinâmico (2026-11-30): a recompensa passa a falar do raciocínio.
+
+- **Medalhas** (`utsim_ensino_core::medalhas`). `ganhas(resultado, primeira, dicas)` diz o que uma
+  rodada de nota resolvida ganha: `DePrimeira` (primeira rodada, previsões certas), `Enxuta`
+  (custo até o da referência, `Resultado::custo_referencia`, quando ela gasta algo) e `SemDicas`.
+  `Cientista` vem de `Progresso::marcar_experimento`, quando a caixa de areia de uma missão
+  resolvida compara dois cenários diferentes. `possiveis(missao)` diz as que a missão oferece, e
+  `ainda_possiveis` tira as que não dá mais para ganhar.
+- **Onde ficam.** `RegistroMissao::medalhas`, no progresso do aluno, fora do arquivo quando vazio.
+  Um progresso antigo abre sem perder nada e sem medalhas retroativas. Elas não vão para o
+  diário nem para o professor.
+- **Domínio.** `medalhas::dominio(pacote, progresso)`: por conceito do glossário usado por alguma
+  missão, quantas das missões dele estão resolvidas com duas estrelas ou mais.
+- **Telas.** `mapa::medalhas_da_missao` (sob o resultado, com o convite), os pontos no cartão do
+  mapa e `mapa::barra_de_dominio` (no mapa e no glossário).
+- **Chave do pacote.** `Interacao::medalhas`, ligada por padrão. Nunca em prova.
+
+Com a ED6 fecham as seis primeiras fases do Ensino dinâmico. Ficam para decisão própria: o modo
+aula no projetor (ED7), o cronômetro na cena para Tempos e Métodos (ED8), as paradas com pergunta
+durante a animação (ED9), o antes e depois em 3D (ED10), a montagem da linha por encaixe (ED11) e
+operar um turno ao vivo (ED12).
 
 ### 5.4 Modo 3D (híbrido)
 

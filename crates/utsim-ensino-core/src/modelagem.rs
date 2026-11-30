@@ -422,6 +422,7 @@ pub fn corrigir_modelagem(
     Ok(Resultado {
         portao: None,
         custo: 0.0,
+        custo_referencia: 0.0,
         metricas: Vec::new(),
         previsoes,
         justificativas_certas,

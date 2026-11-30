@@ -42,6 +42,9 @@ pub struct Interacao {
     /// result can be shown on the object they talk about.
     #[serde(default = "sim")]
     pub dicas_na_cena: bool,
+    /// The medals of each mission and the mastery of the concepts.
+    #[serde(default = "sim")]
+    pub medalhas: bool,
 }
 
 impl Default for Interacao {
@@ -50,6 +53,7 @@ impl Default for Interacao {
             previa: true,
             apostas: true,
             dicas_na_cena: true,
+            medalhas: true,
         }
     }
 }

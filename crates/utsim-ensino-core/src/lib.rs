@@ -32,6 +32,7 @@ pub mod editor_cena;
 pub mod editor_dados;
 pub mod editor_modelagem;
 pub mod editor_pecas;
+pub mod medalhas;
 pub mod missao;
 pub mod modelagem;
 pub mod motor;

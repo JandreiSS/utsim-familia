@@ -316,6 +316,38 @@ fn telas_das_dicas_que_apontam() {
     assert!(distintas(&img) > 10);
 }
 
+/// Medals and mastery (ED6): the medals under the result, on the cards of the map and
+/// the bars of the glossary.
+#[test]
+fn telas_das_medalhas() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Lima", "2027001", "ana");
+    app.abrir_missao(0);
+    let mut cap = Captura::new(Context::default(), vec2(1180.0, 2300.0));
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.tentativa.dicas = 1;
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    salvar(&img, "g0_medalhas_da_missao");
+    assert!(distintas(&img) > 10);
+    cap.size = vec2(1180.0, 800.0);
+    app.tela = Tela::Mapa;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "g1_mapa_com_medalhas");
+    app.tela = Tela::Glossario;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "g2_glossario_com_dominio");
+    assert!(distintas(&img) > 10);
+}
+
 #[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();

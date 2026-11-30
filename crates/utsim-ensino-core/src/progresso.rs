@@ -31,6 +31,9 @@ pub struct RegistroMissao {
     /// student sees, with the bets on the direction.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trilha: Vec<Passo>,
+    /// The medals earned in the mission ([`crate::medalhas`]), in their order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub medalhas: Vec<crate::medalhas::Medalha>,
 }
 
 /// The steps of the trail kept per mission.
@@ -92,12 +95,34 @@ impl Progresso {
     /// Records a graded attempt.
     pub fn registrar(&mut self, missao: &str, r: &Resultado, dicas: u8) {
         let e = self.missoes.entry(missao.to_string()).or_default();
+        let primeira = e.tentativas == 0;
         e.tentativas += 1;
         e.ultima_nota = r.nota;
         e.melhor_nota = e.melhor_nota.max(r.nota);
         e.estrelas = e.estrelas.max(r.estrelas);
         e.resolvida |= r.resolvida;
         e.dicas = e.dicas.max(dicas);
+        for m in crate::medalhas::ganhas(r, primeira, e.dicas) {
+            if !e.medalhas.contains(&m) {
+                e.medalhas.push(m);
+            }
+        }
+        e.medalhas.sort();
+    }
+
+    /// The student compared two different scenarios in the sandbox of `missao`: the medal
+    /// of the experiment, once the mission is solved (the sandbox opens after that).
+    /// Returns whether the medal is new.
+    pub fn marcar_experimento(&mut self, missao: &str) -> bool {
+        let Some(e) = self.missoes.get_mut(missao).filter(|e| e.resolvida) else {
+            return false;
+        };
+        if e.medalhas.contains(&crate::medalhas::Medalha::Cientista) {
+            return false;
+        }
+        e.medalhas.push(crate::medalhas::Medalha::Cientista);
+        e.medalhas.sort();
+        true
     }
 
     /// Keeps the predictions the student confirmed in `missao`, and how sure of them.

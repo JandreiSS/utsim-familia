@@ -572,6 +572,80 @@ fn dicas_que_apontam_e_estrutura_do_modelo() {
     assert_eq!(app.tela, Tela::Missao);
 }
 
+/// Medals and mastery (ED6): a clean first run earns its medals, the experiment of the
+/// sandbox earns another, and the map and the glossary draw them.
+#[test]
+fn medalhas_e_dominio_na_tela() {
+    use utsim_ensino_core::medalhas::{Medalha, dominio};
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    app.abrir_missao(0);
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 4);
+    assert_eq!(
+        app.progresso.registro("ato1/furadeira").unwrap().medalhas,
+        vec![Medalha::DePrimeira, Medalha::Enxuta, Medalha::SemDicas]
+    );
+    // The same scenario twice is not an experiment; two different ones are.
+    app.abrir_areia(0);
+    app.areia
+        .as_mut()
+        .unwrap()
+        .comparar("2027001".into(), &NaHora, None);
+    frames(&mut app, &ctx, 3);
+    assert!(
+        !app.progresso
+            .registro("ato1/furadeira")
+            .unwrap()
+            .medalhas
+            .contains(&Medalha::Cientista)
+    );
+    {
+        let s = app.areia.as_mut().unwrap();
+        s.b.insert("furacao".into(), 2.0);
+        s.comparar("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 3);
+    assert!(
+        app.progresso
+            .registro("ato1/furadeira")
+            .unwrap()
+            .medalhas
+            .contains(&Medalha::Cientista)
+    );
+    assert!(app.mensagem.is_some(), "a medalha nova é dita na barra");
+    // On disk.
+    assert_eq!(
+        Perfil::em(dir.path())
+            .progresso("campanha")
+            .registro("ato1/furadeira")
+            .unwrap()
+            .medalhas
+            .len(),
+        4
+    );
+    // The mastery: the three concepts of the mission, one mission each.
+    let p = app.pacote.clone().unwrap();
+    let feitos: u32 = dominio(&p, &app.progresso).iter().map(|d| d.feitas).sum();
+    assert_eq!(feitos, 3);
+    for t in [Tela::Mapa, Tela::Glossario] {
+        app.tela = t;
+        frames(&mut app, &ctx, 2);
+    }
+    app.abrir_missao(0);
+    frames(&mut app, &ctx, 2);
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

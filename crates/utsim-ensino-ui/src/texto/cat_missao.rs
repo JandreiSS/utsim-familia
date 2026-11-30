@@ -44,6 +44,17 @@ textos! {
     aconteceu_ver;
     lista_orcamento;
     modelo_estrutura;
+    medalhas_titulo;
+    medalha_de_primeira;
+    medalha_de_primeira_como;
+    medalha_enxuta;
+    medalha_enxuta_como;
+    medalha_sem_dicas;
+    medalha_sem_dicas_como;
+    medalha_cientista;
+    medalha_cientista_como;
+    dominio_titulo;
+    dominio_texto;
     missao_cena_soltar;
     missao_cena_fixar;
     missao_meta_atingida;
@@ -132,6 +143,9 @@ modelos! {
     turma_celula_apostas(certas, feitas);
     turma_celula_previsao_certa(confianca);
     turma_celula_previsao_errada(confianca);
+    medalha_convite(nome, como);
+    medalha_nova(nome);
+    dominio_item(feitas, total);
     missao_erro_salvar_progresso(e);
     missao_competencias_erros(erros);
     missao_competencias_nao_registradas(e);

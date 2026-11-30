@@ -164,6 +164,19 @@ Numa missão de modelagem, a estrutura do modelo é conferida na hora em que o a
 
 Nada disso aparece numa prova. O professor desliga as dicas na cena com `interacao: (dicas_na_cena: false)` no `pacote.ron`, e a confiança e as apostas com `apostas: false`.
 
+**Medalhas.** Cada missão oferece até quatro medalhas, que premiam o raciocínio e não a insistência:
+
+- **De primeira**: previsão certa e missão resolvida na primeira rodada.
+- **Enxuta**: resolvida gastando no máximo o que a solução de referência gasta. Só existe nas missões em que a referência gasta alguma coisa.
+- **Sem dicas**: resolvida sem abrir nenhuma dica.
+- **Cientista**: dois cenários diferentes comparados na caixa de areia da missão.
+
+As medalhas aparecem sob o resultado, as ganhas em dourado e as outras em contorno, cada uma com a explicação ao passar o cursor. Uma linha convida para a próxima que ainda dá para ganhar. "De primeira" só vale na primeira rodada, e "Sem dicas" só enquanto nenhuma dica foi aberta. No mapa da campanha, cada cartão mostra um ponto por medalha, dourado quando ganha. As medalhas são só do aluno: não vão para o professor, não valem nota e não entram em placar.
+
+**Domínio dos conceitos.** No mapa, "Domínio dos conceitos" abre uma barra por conceito do glossário, e o glossário mostra a mesma barra sob cada termo. A barra enche com as missões daquele conceito resolvidas com duas estrelas ou mais. O professor já via a nota por conceito no painel, e o aluno passa a ver o que ainda não domina.
+
+Medalhas e domínio não aparecem numa prova. O professor os desliga com `interacao: (medalhas: false)` no `pacote.ron`.
+
 **A fila no tempo.** Sob o resultado, um gráfico mostra a mesma replicação ao longo do tempo: quantas peças esperavam em cada fila e quantas estavam no sistema (em espera e em trabalho). Ele acompanha a animação. A parte já mostrada fica forte, o resto fica apagado, e uma linha vertical marca o instante. Clique ou arraste sobre o gráfico para levar a animação, e a cena, a outro instante. Com o cursor parado sobre ele, aparecem os números de todas as séries naquele instante.
 
 Com "Comparar com o estado inicial" marcado, o estado inicial fica ao lado da sua tentativa, na mesma escala. Na missão 1.1, por exemplo, a fila da furação sobe sem parar no estado inicial e fica rente ao chão depois da segunda máquina. A comparação só aparece quando as decisões da rodada são diferentes das iniciais. A tabela sob o gráfico dá a média no tempo e o máximo de cada série, antes e depois. Num modelo com mais de quatro filas, o gráfico mostra as quatro maiores.

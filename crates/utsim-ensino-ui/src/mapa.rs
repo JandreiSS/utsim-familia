@@ -6,6 +6,7 @@ use egui::{
     Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2,
     vec2,
 };
+use utsim_ensino_core::medalhas::{Dominio, Medalha};
 use utsim_ensino_core::progresso::RegistroMissao;
 
 use crate::{App, ROXO, numero_missao, texto};
@@ -79,6 +80,13 @@ pub(crate) fn atos(app: &App, ui: &mut Ui) -> Option<Clique> {
                         .filter(|r| !prova && r.tentativas > 0),
                     bloqueio,
                     proxima: proxima == Some(i),
+                    medalhas: (!prova && p.pacote.interacao.medalhas).then(|| {
+                        let todas = utsim_ensino_core::medalhas::possiveis(m);
+                        let tem = app.progresso.registro(&m.missao.id).map_or(0, |r| {
+                            todas.iter().filter(|x| r.medalhas.contains(x)).count()
+                        });
+                        (tem, todas.len())
+                    }),
                 };
                 match cartao(ui, &c) {
                     Some(true) => clique = Some(Clique::Missao(i)),
@@ -97,6 +105,87 @@ struct Cartao<'a> {
     reg: Option<&'a RegistroMissao>,
     bloqueio: Option<&'static str>,
     proxima: bool,
+    /// The medals of the mission: how many the student has, and how many it offers.
+    medalhas: Option<(usize, usize)>,
+}
+
+/// The name of a medal and how it is earned.
+pub(crate) fn medalha_texto(m: Medalha) -> (&'static str, &'static str) {
+    match m {
+        Medalha::DePrimeira => (
+            texto::medalha_de_primeira(),
+            texto::medalha_de_primeira_como(),
+        ),
+        Medalha::Enxuta => (texto::medalha_enxuta(), texto::medalha_enxuta_como()),
+        Medalha::SemDicas => (texto::medalha_sem_dicas(), texto::medalha_sem_dicas_como()),
+        Medalha::Cientista => (texto::medalha_cientista(), texto::medalha_cientista_como()),
+    }
+}
+
+/// The medals of a mission in a row: the earned ones in gold, the others in outline, each
+/// with how it is earned on the hover; and the next one to go for, when there is one.
+pub(crate) fn medalhas_da_missao(
+    ui: &mut Ui,
+    medalhas: &[(Medalha, bool)],
+    convite: Option<Medalha>,
+) {
+    if medalhas.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(texto::medalhas_titulo()).strong());
+        for (m, ganha) in medalhas {
+            let (nome, como) = medalha_texto(*m);
+            let fraco = ui.visuals().weak_text_color();
+            let moldura = if *ganha {
+                egui::Frame::new().fill(OURO)
+            } else {
+                egui::Frame::new().stroke(Stroke::new(1.0, fraco))
+            };
+            moldura
+                .corner_radius(CornerRadius::same(9))
+                .inner_margin(egui::Margin::symmetric(9, 2))
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new(nome).color(if *ganha {
+                        Color32::from_rgb(40, 30, 6)
+                    } else {
+                        fraco
+                    }));
+                })
+                .response
+                .on_hover_text(como);
+        }
+    });
+    if let Some(m) = convite {
+        let (nome, como) = medalha_texto(m);
+        ui.label(egui::RichText::new(texto::f(texto::medalha_convite(), &[&nome, &como])).weak());
+    }
+}
+
+/// The mastery of a concept as a bar: the missions of the concept solved with two stars or
+/// more, of those the package has.
+pub(crate) fn barra_de_dominio(ui: &mut Ui, d: &Dominio, com_nome: bool) {
+    ui.horizontal(|ui| {
+        if com_nome {
+            ui.add_sized([230.0, 18.0], egui::Label::new(&d.nome).truncate());
+        }
+        let (r, p) = ui.allocate_painter(vec2(150.0, 10.0), Sense::hover());
+        p.rect_filled(
+            r.rect,
+            CornerRadius::same(4),
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        );
+        let mut cheio = r.rect;
+        cheio.set_width(r.rect.width() * d.feitas as f32 / d.total.max(1) as f32);
+        p.rect_filled(
+            cheio,
+            CornerRadius::same(4),
+            if d.feitas == d.total { OURO } else { ROXO },
+        );
+        ui.label(
+            egui::RichText::new(texto::f(texto::dominio_item(), &[&d.feitas, &d.total])).weak(),
+        );
+    });
 }
 
 /// One card. `Some(true)`: open the mission; `Some(false)`: open the sandbox.
@@ -198,6 +287,21 @@ fn cartao(ui: &mut Ui, c: &Cartao<'_>) -> Option<bool> {
                 FontId::proportional(12.0),
                 fraco,
             );
+        }
+        // The medals of the mission, at the right of the grade: one dot each, gold when
+        // earned.
+        if let Some((tem, total)) = c.medalhas.filter(|_| tentou) {
+            for k in 0..total {
+                let centro = pos2(
+                    r.right() - 18.0 - (total - 1 - k) as f32 * 11.0,
+                    r.bottom() - 39.0,
+                );
+                if k < tem {
+                    p.circle_filled(centro, 4.0, OURO);
+                } else {
+                    p.circle_stroke(centro, 3.5, Stroke::new(1.0, fraco));
+                }
+            }
         }
         // Bottom line: what to do next.
         if c.proxima {

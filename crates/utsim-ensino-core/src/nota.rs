@@ -260,6 +260,10 @@ pub struct Resultado {
     /// Why the attempt broke a constraint (then it is not solved).
     pub portao: Option<String>,
     pub custo: f64,
+    /// What the reference solution spends (0 when it spends nothing, or in a mission
+    /// without a reference): a solution that spends no more than it is a lean one.
+    #[serde(default)]
+    pub custo_referencia: f64,
     pub metricas: Vec<ResultadoMetrica>,
     pub previsoes: Vec<ResultadoPrevisao>,
     pub justificativas_certas: usize,
@@ -536,6 +540,7 @@ pub fn corrigir(
     Ok(Resultado {
         portao,
         custo: sim.aluno.custo,
+        custo_referencia: sim.referencia.custo,
         metricas,
         previsoes,
         justificativas_certas,
