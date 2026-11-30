@@ -72,6 +72,8 @@ fn telas_principais() {
     salvar(&img, "3_missao_resultado");
     salvar(&img2, "4_missao_vista2d");
     assert!(distintas(&img2) > 10);
+    // The chart alone under the stage: the window as tall as the stage and the chart.
+    salvar(&img2, "4_missao_grafico");
     // A lab monitor: the stage pinned with the replay on it, the rest scrolling under it.
     cap.size = vec2(1366.0, 768.0);
     let img3 = cap.imagem(3, |ui| app.draw(ui));

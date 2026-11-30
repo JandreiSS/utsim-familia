@@ -472,9 +472,35 @@ replicação gravada toca sobre a imagem 3D, e a vista 2D esquemática fica para
 - **Cartões.** Um cartão cujo conteúdo muda ganha um brilho que some em 0,9 s, e o número de uma
   medida ou de um valor corre até o novo em 0,45 s.
 
-As fases seguintes do Ensino dinâmico: ED2, o gráfico da fila no tempo ligado à animação. ED3, as
-decisões na própria cena e uma amostra ao vivo de uma replicação. ED4, previsão e confronto em toda
-rodada. ED5, dicas que apontam para o objeto. ED6, medalhas e domínio dos conceitos.
+### 5.3.2 A fila no tempo (ED2, feita)
+
+Segunda fase do Ensino dinâmico (2026-11-30): o gráfico da replicação, ligado à animação.
+
+- **Série.** `utsim_ensino_core::serie::Series::de` lê o rastro do `Replay` e dá, para cada objeto,
+  a função em degraus do conteúdo, e a do sistema inteiro (as peças nos objetos e as que estão a
+  caminho numa ligação com tempo). `media`, `maximo`, `valor_em` e `soma` trabalham sobre os
+  degraus. A média e o conteúdo final de cada fila e máquina são os do relatório da replicação, em
+  todas as missões da campanha (teste `series_batem_com_o_relatorio_da_replicacao`). Um pico sem
+  duração, que o relatório conta no máximo, não aparece na série.
+- **Gráfico** (`utsim-ensino-ui/src/grafico.rs`): a linha do sistema e as filas, uma por estação
+  (as cópias `<nome>__<rota>` de um arranjo somam). Com mais de quatro filas ficam as quatro de
+  maior média, em qualquer dos dois estados. As cores são quatro matizes em ordem fixa, conferidas
+  para quem não distingue vermelho de verde, e a legenda e o texto que aparece sob o cursor dão o
+  nome. O desenho usa o pintor do egui, sem dependência nova. Com mais pontos do que colunas de
+  pixels, cada coluna guarda o primeiro, o menor, o maior e o último valor.
+- **Ligação com a animação.** A parte até `Animacao::t` é forte e o resto fraco. Um clique ou um
+  arrasto chama `ir_para` e pausa. A linha do tempo sob a cena (`grafico::linha_do_tempo`) faz o
+  mesmo com a cena à vista.
+- **Antes e depois.** Quando as decisões da rodada não são as iniciais, o fio de trabalho grava
+  também a replicação do estado inicial e guarda só as séries dela (`Rodou`, o quarto item). Os
+  dois estados ficam lado a lado, na mesma escala.
+- **Tabela.** Média no tempo e máximo de cada série, nos dois estados, para quem lê números.
+- **Ligações com tempo.** `Animacao` passou a tirar do objeto de origem a peça que está numa
+  ligação com tempo (`Transit`), como o relatório faz.
+
+As fases seguintes do Ensino dinâmico: ED3, as decisões na própria cena e uma amostra ao vivo de uma
+replicação. ED4, previsão e confronto em toda rodada. ED5, dicas que apontam para o objeto. ED6,
+medalhas e domínio dos conceitos.
 
 ### 5.4 Modo 3D (híbrido)
 

@@ -634,6 +634,17 @@ vista_col_para = Vers
 vista_col_viagens = Trajets
 vista_col_distancia = Distance (m)
 vista_col_momento = Moment
+grafico_titulo = La file dans le temps
+grafico_ajuda = Le graphique suit l'animation. Cliquez ou faites glisser dessus pour aller à un autre instant.
+grafico_no_sistema = Dans le système (en attente et en cours)
+grafico_comparar = Comparer avec l'état initial
+grafico_serie = Série
+grafico_media_inicial = Moyenne (initial)
+grafico_media_tentativa = Moyenne (essai)
+grafico_maximo_inicial = Maximum (initial)
+grafico_maximo_tentativa = Maximum (essai)
+grafico_maiores = Les { $n } plus grandes files sont affichées.
+grafico_instante = t = { $t } { $unidade }
 
 ## cat_editor (ajouts)
 

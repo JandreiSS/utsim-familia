@@ -18,9 +18,11 @@ use utsim_ensino_core::nota::{
     Intervalo, RespostaPrevisao, Resultado, Situacao, Tentativa, corrigir, dinheiro, fmt_num,
 };
 use utsim_ensino_core::pacote::{MissaoCarregada, PacoteCarregado};
+use utsim_ensino_core::serie::Series;
 use utsim_model::analysis::{is_significant, paired_difference};
 use utsim_model::replay::Replay;
 
+use crate::grafico::Grafico;
 use crate::vista2d::Animacao;
 use crate::{App, Tela, numero_missao, texto};
 use utsim_ui_tema::arquivos as seletor;
@@ -69,10 +71,15 @@ impl<T: Send + 'static> Trabalho<T> {
     }
 }
 
+/// What a run of the attempt brings back: the attempt as it ran, its grade, the recording
+/// of one replication and, when the decisions are not the initial ones, the series of the
+/// same replication in the initial state (the "before" of the chart).
+pub type Rodou = (Tentativa, Resultado, Replay, Option<Series>);
+
 /// What a run of the mission brings back.
 pub enum Rodada {
     Medicoes(Result<Vec<String>, String>),
-    Resultado(Box<Result<(Tentativa, Resultado, Replay), String>>),
+    Resultado(Box<Result<Rodou, String>>),
 }
 
 pub struct EstadoMissao {
@@ -89,6 +96,8 @@ pub struct EstadoMissao {
     pub trabalho: Option<Trabalho<Rodada>>,
     pub resultado: Option<Resultado>,
     pub animacao: Option<Animacao>,
+    /// The queue over time of the run, tied to the playback.
+    pub grafico: Option<Grafico>,
     /// The replay plays on the picture of the statement (`crate::cena::viva`), not on the
     /// scheme of boxes.
     pub cena_viva: bool,
@@ -131,6 +140,7 @@ impl EstadoMissao {
             trabalho: None,
             resultado: None,
             animacao: None,
+            grafico: None,
             cena_viva: false,
             decisoes_rodada: Decisoes::new(),
             erro: None,
@@ -205,13 +215,19 @@ impl EstadoMissao {
                         .min(mo.run.stop_time);
                     mo.run.warmup = 0.0;
                     let rep = mo.replay(0).map_err(|e| e.to_string())?;
-                    return Ok((t, res, rep));
+                    return Ok((t, res, rep, None));
                 }
                 let sim = simular(m, &aluno, &t.decisoes, prog).map_err(|e| e.to_string())?;
                 let res = corrigir(&m.missao, &pacote.pacote.pesos, &sim, &t)
                     .map_err(|e| e.to_string())?;
                 let rep = replay(m, &aluno, &t.decisoes).map_err(|e| e.to_string())?;
-                Ok((t, res, rep))
+                // The same replication in the initial state, to compare in the chart.
+                let iniciais = m.missao.decisoes_iniciais();
+                let antes = (m.missao.completar(&t.decisoes) != m.missao.completar(&iniciais))
+                    .then(|| replay(m, &aluno, &iniciais).ok())
+                    .flatten()
+                    .map(|r| Series::de(&r));
+                Ok((t, res, rep, antes))
             })();
             Rodada::Resultado(Box::new(r))
         }));
@@ -264,7 +280,7 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
         Rodada::Medicoes(Err(e)) => m.erro = Some(e),
         Rodada::Resultado(b) => match *b {
             Err(e) => m.erro = Some(e),
-            Ok((t, res, rep)) => {
+            Ok((t, res, rep, antes)) => {
                 m.rodadas += 1;
                 m.previsao_travada = true;
                 let id = m.missao().missao.id.clone();
@@ -286,6 +302,7 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                 }
                 m.cena_viva = crate::cena::viva(m.missao(), &t.decisoes, &anim.replay);
                 m.decisoes_rodada = t.decisoes.clone();
+                m.grafico = Some(Grafico::new(&Series::de(&anim.replay), antes.as_ref()));
                 m.animacao = Some(anim);
                 app.progresso.registrar(&id, &res, t.dicas);
                 m.resultado = Some(res.clone());
@@ -494,6 +511,7 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
         altura,
     );
     if atual && let Some(a) = m.animacao.as_mut() {
+        crate::grafico::linha_do_tempo(ui, a);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(texto::missao_sua_fabrica()).strong());
             a.controles(ui);
@@ -1026,6 +1044,11 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                 }
             });
         }
+    }
+    if let (Some(g), Some(a)) = (m.grafico.as_mut(), m.animacao.as_mut()) {
+        ui.separator();
+        secao(ui, texto::grafico_titulo());
+        g.mostrar(ui, a);
     }
     if let Some(a) = m.animacao.as_mut() {
         ui.separator();

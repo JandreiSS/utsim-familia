@@ -201,6 +201,111 @@ fn cena_viva_toca_sobre_o_enunciado() {
     out.textures_delta.clear();
 }
 
+/// The chart of a run (ED2): the queue over time, with the initial state beside the
+/// attempt, and a drag on the chart takes the playback to that instant.
+#[test]
+fn grafico_da_fila_leva_a_animacao() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    app.abrir_missao(0);
+    frames(&mut app, &ctx, 2);
+    {
+        let m = app.missao.as_mut().unwrap();
+        assert!(m.grafico.is_none());
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 3);
+    let m = app.missao.as_mut().unwrap();
+    let fim = m.animacao.as_ref().unwrap().replay.stop_time;
+    let g = m.grafico.as_ref().expect("gráfico da rodada");
+    assert_eq!(g.fim, fim);
+    // The whole system and the three queues of the line, each with its "before".
+    assert_eq!(g.linhas.len(), 4);
+    assert!(g.linhas[0].cor.is_none());
+    assert_eq!(
+        g.linhas[1..].iter().map(|l| l.cor).collect::<Vec<_>>(),
+        vec![Some(0), Some(1), Some(2)]
+    );
+    assert!(g.tem_base && g.comparar && g.fora == 0);
+    assert!(g.linhas.iter().all(|l| l.base.is_some()));
+    use utsim_ensino_core::serie::media;
+    let furacao = g
+        .linhas
+        .iter()
+        .find(|l| l.nome.to_lowercase().contains("fura"))
+        .expect("a fila da furação");
+    assert!(
+        media(&furacao.pontos, fim) < media(furacao.base.as_ref().unwrap(), fim),
+        "a segunda máquina esvazia a fila do gargalo"
+    );
+    m.animacao.as_mut().unwrap().pausado = true;
+    frames(&mut app, &ctx, 2);
+
+    // A press at three quarters of the chart of the attempt: the playback goes there.
+    let area = app
+        .missao
+        .as_ref()
+        .unwrap()
+        .grafico
+        .as_ref()
+        .unwrap()
+        .area
+        .unwrap();
+    let alvo = egui::pos2(area.left() + 0.75 * area.width(), area.center().y);
+    let apertar = RawInput {
+        events: vec![
+            egui::Event::PointerMoved(alvo),
+            egui::Event::PointerButton {
+                pos: alvo,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+        ],
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(apertar, |ui| app.draw(ui));
+    out.textures_delta.clear();
+    frames(&mut app, &ctx, 2);
+    let soltar = RawInput {
+        events: vec![egui::Event::PointerButton {
+            pos: alvo,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        }],
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(soltar, |ui| app.draw(ui));
+    out.textures_delta.clear();
+    let a = app.missao.as_ref().unwrap().animacao.as_ref().unwrap();
+    assert!(
+        (a.t - 0.75 * fim).abs() < 0.02 * fim,
+        "t = {} de {fim}",
+        a.t
+    );
+    assert!(a.pausado);
+
+    // The same decisions as the initial state: nothing to compare with.
+    app.abrir_missao(0);
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa.decisoes = m.missao().missao.decisoes_iniciais();
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 3);
+    let g = app.missao.as_ref().unwrap().grafico.as_ref().unwrap();
+    assert!(!g.tem_base && !g.comparar);
+    assert!(g.linhas.iter().all(|l| l.base.is_none()));
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

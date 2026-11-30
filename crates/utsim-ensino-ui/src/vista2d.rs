@@ -234,8 +234,19 @@ impl Animacao {
                         *c += 1;
                     }
                 }
+                // On a timed connection the item is in neither object until it arrives,
+                // as in the report of the run.
+                TraceEvent::Transit { item, from, .. } => {
+                    if self.onde.remove(item) == Some(*from)
+                        && let Some(c) = self.conteudo.get_mut(*from)
+                    {
+                        *c = c.saturating_sub(1);
+                    }
+                }
                 TraceEvent::Moved { item, from, to } => {
-                    if let Some(c) = self.conteudo.get_mut(*from) {
+                    if self.onde.insert(*item, *to) == Some(*from)
+                        && let Some(c) = self.conteudo.get_mut(*from)
+                    {
                         *c = c.saturating_sub(1);
                     }
                     if let Some(c) = self.conteudo.get_mut(*to) {
@@ -244,7 +255,6 @@ impl Animacao {
                     if let Some(c) = self.entradas.get_mut(*to) {
                         *c += 1;
                     }
-                    self.onde.insert(*item, *to);
                     self.movimentos.push_back((*from, *to, quando));
                 }
                 TraceEvent::Packed { item, .. } | TraceEvent::Destroyed { item } => {

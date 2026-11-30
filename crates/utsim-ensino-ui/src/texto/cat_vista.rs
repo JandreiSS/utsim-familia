@@ -1,4 +1,5 @@
-//! Catalogue of the 2D view and the parts screens (vista2d.rs, pecas.rs). Entries start with `vista_`.
+//! Catalogue of the 2D view, the parts screens and the chart of a run (vista2d.rs, pecas.rs,
+//! grafico.rs). Entries start with `vista_` or `grafico_`.
 
 textos! {
     vista_continuar;
@@ -32,6 +33,15 @@ textos! {
     vista_col_viagens;
     vista_col_distancia;
     vista_col_momento;
+    grafico_titulo;
+    grafico_ajuda;
+    grafico_no_sistema;
+    grafico_comparar;
+    grafico_serie;
+    grafico_media_inicial;
+    grafico_media_tentativa;
+    grafico_maximo_inicial;
+    grafico_maximo_tentativa;
 }
 
 modelos! {
@@ -43,4 +53,6 @@ modelos! {
     vista_depois_de_lista(depois_de);
     vista_arranjo_resumo(pos, celula);
     vista_celula_n(c);
+    grafico_maiores(n);
+    grafico_instante(t, unidade);
 }

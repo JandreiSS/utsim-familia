@@ -643,6 +643,17 @@ vista_col_para = To
 vista_col_viagens = Trips
 vista_col_distancia = Distance (m)
 vista_col_momento = Moment
+grafico_titulo = The queue over time
+grafico_ajuda = The chart follows the animation. Click or drag on it to go to another instant.
+grafico_no_sistema = In the system (waiting and in work)
+grafico_comparar = Compare with the initial state
+grafico_serie = Series
+grafico_media_inicial = Mean (initial)
+grafico_media_tentativa = Mean (attempt)
+grafico_maximo_inicial = Maximum (initial)
+grafico_maximo_tentativa = Maximum (attempt)
+grafico_maiores = The { $n } largest queues are shown.
+grafico_instante = t = { $t } { $unidade }
 
 ## cat_editor: missões de modelagem (etapa D)
 

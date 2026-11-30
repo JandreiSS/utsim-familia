@@ -634,6 +634,17 @@ vista_col_para = A
 vista_col_viagens = Viaggi
 vista_col_distancia = Distanza (m)
 vista_col_momento = Momento
+grafico_titulo = La coda nel tempo
+grafico_ajuda = Il grafico segue l'animazione. Fai clic o trascina su di esso per andare a un altro istante.
+grafico_no_sistema = Nel sistema (in attesa e in lavorazione)
+grafico_comparar = Confronta con lo stato iniziale
+grafico_serie = Serie
+grafico_media_inicial = Media (iniziale)
+grafico_media_tentativa = Media (tentativo)
+grafico_maximo_inicial = Massimo (iniziale)
+grafico_maximo_tentativa = Massimo (tentativo)
+grafico_maiores = Sono mostrate le { $n } code più grandi.
+grafico_instante = t = { $t } { $unidade }
 
 ## cat_editor (aggiunte)
 

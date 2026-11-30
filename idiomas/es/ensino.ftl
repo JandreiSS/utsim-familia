@@ -643,6 +643,17 @@ vista_col_para = Hacia
 vista_col_viagens = Viajes
 vista_col_distancia = Distancia (m)
 vista_col_momento = Momento
+grafico_titulo = La cola en el tiempo
+grafico_ajuda = El gráfico acompaña la animación. Haga clic o arrastre sobre él para ir a otro instante.
+grafico_no_sistema = En el sistema (en espera y en trabajo)
+grafico_comparar = Comparar con el estado inicial
+grafico_serie = Serie
+grafico_media_inicial = Media (inicial)
+grafico_media_tentativa = Media (intento)
+grafico_maximo_inicial = Máximo (inicial)
+grafico_maximo_tentativa = Máximo (intento)
+grafico_maiores = Se muestran las { $n } colas más grandes.
+grafico_instante = t = { $t } { $unidade }
 
 ## cat_editor: missões de modelagem (etapa D)
 

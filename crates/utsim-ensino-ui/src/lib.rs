@@ -12,6 +12,7 @@
 mod abertura;
 pub mod cena;
 pub mod editor;
+pub mod grafico;
 mod mapa;
 pub mod missao;
 pub mod pecas;

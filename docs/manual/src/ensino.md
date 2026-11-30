@@ -126,9 +126,15 @@ Abaixo vêm as dicas automáticas, que explicam o que aconteceu e não descontam
 - cada saída conta quantas peças já saíram;
 - os botões sob a cena pausam, voltam ao início e mudam a velocidade.
 
+Uma linha fina sob a cena mostra em que ponto da replicação a animação está. Clique nela ou arraste para ir a outro instante.
+
 Numa cena com as máquinas muito próximas, como a linha de dez estações, a etiqueta mostra só a porcentagem, na cor do estado, e a legenda das cores aparece sob a cena.
 
 As peças da animação são os quadrados na cor do app. As caixas e os produtos pintados na imagem são só o cenário. Um cartão pisca quando o número dele muda, e a medida corre até o valor novo. Se você mexer numa decisão depois da rodada, a animação para e avisa: ela é da rodada anterior, e a fábrica da tela já é outra. Simule de novo para vê-la.
+
+**A fila no tempo.** Sob o resultado, um gráfico mostra a mesma replicação ao longo do tempo: quantas peças esperavam em cada fila e quantas estavam no sistema (em espera e em trabalho). Ele acompanha a animação. A parte já mostrada fica forte, o resto fica apagado, e uma linha vertical marca o instante. Clique ou arraste sobre o gráfico para levar a animação, e a cena, a outro instante. Com o cursor parado sobre ele, aparecem os números de todas as séries naquele instante.
+
+Com "Comparar com o estado inicial" marcado, o estado inicial fica ao lado da sua tentativa, na mesma escala. Na missão 1.1, por exemplo, a fila da furação sobe sem parar no estado inicial e fica rente ao chão depois da segunda máquina. A comparação só aparece quando as decisões da rodada são diferentes das iniciais. A tabela sob o gráfico dá a média no tempo e o máximo de cada série, antes e depois. Num modelo com mais de quatro filas, o gráfico mostra as quatro maiores.
 
 O botão "Soltar a cena", no canto, faz a cena rolar junto com a página, e "Fixar a cena" a prende de novo. Ela também rola numa janela baixa (menos de 600 pontos de altura) e quando, com muitos cartões, ocuparia quase a janela toda. Missões sem enunciado desenhado, ou a entrega de um modelo cujos objetos não estão na imagem, mostram a vista 2D de antes: o esquema de caixas e setas, com as estações coloridas e o estado escrito. Quando a cena está viva, o mesmo esquema fica em "Esquema da linha", sob o resultado.
 

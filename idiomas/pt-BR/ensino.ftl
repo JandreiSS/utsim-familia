@@ -643,6 +643,17 @@ vista_col_para = Para
 vista_col_viagens = Viagens
 vista_col_distancia = Distância (m)
 vista_col_momento = Momento
+grafico_titulo = A fila no tempo
+grafico_ajuda = O gráfico acompanha a animação. Clique ou arraste sobre ele para ir a outro instante.
+grafico_no_sistema = No sistema (em espera e em trabalho)
+grafico_comparar = Comparar com o estado inicial
+grafico_serie = Série
+grafico_media_inicial = Média (inicial)
+grafico_media_tentativa = Média (tentativa)
+grafico_maximo_inicial = Máximo (inicial)
+grafico_maximo_tentativa = Máximo (tentativa)
+grafico_maiores = São mostradas as { $n } maiores filas.
+grafico_instante = t = { $t } { $unidade }
 
 ## cat_editor: missões de modelagem (etapa D)
 
