@@ -22,4 +22,4 @@ As máquinas começam no melhor arranjo funcional da missão anterior, com as du
 3. Simule. A meta é o melhor arranjo em células, com um momento de transporte de no máximo 7.200 m por dia.
 4. Compare com a missão anterior e diga à gerência se as máquinas novas valeram a pena.
 
-A vista 2D mostra as peças andando entre as máquinas na posição que você escolheu.
+Depois de simular, a animação mostra as peças andando entre as máquinas na posição que você escolheu.

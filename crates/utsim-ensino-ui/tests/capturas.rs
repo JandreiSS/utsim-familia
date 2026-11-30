@@ -72,6 +72,20 @@ fn telas_principais() {
     salvar(&img, "3_missao_resultado");
     salvar(&img2, "4_missao_vista2d");
     assert!(distintas(&img2) > 10);
+    // A lab monitor: the stage pinned with the replay on it, the rest scrolling under it.
+    cap.size = vec2(1366.0, 768.0);
+    let img3 = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img3, "4_missao_cena_viva_768");
+    assert!(distintas(&img3) > 10);
+    // The decisions changed after the run: the replay leaves the picture.
+    if let Some(m) = app.missao.as_mut() {
+        m.tentativa.decisoes.insert("corte".into(), 2.0);
+    }
+    let img4 = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img4, "4_missao_decisoes_mudadas");
+    if let Some(m) = app.missao.as_mut() {
+        m.tentativa.decisoes.insert("corte".into(), 1.0);
+    }
 
     // The teacher.
     let turma = dir.path().join("turma");
@@ -147,6 +161,12 @@ fn telas_das_pecas() {
                     .insert(id, RespostaPrevisao::Escolha(0));
             }
             m.simular("2027001".into(), &NaHora, None);
+        }
+        cap.imagem(3, |ui| app.draw(ui));
+        // A third of the way into the replay, so the live scene has queues and work.
+        if let Some(a) = app.missao.as_mut().and_then(|m| m.animacao.as_mut()) {
+            a.ir_para(a.replay.stop_time * 0.3);
+            a.pausado = true;
         }
         let img = cap.imagem(3, |ui| app.draw(ui));
         salvar(&img, &format!("{nome}_resultado"));

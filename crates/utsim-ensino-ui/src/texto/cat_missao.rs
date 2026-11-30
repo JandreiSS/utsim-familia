@@ -5,6 +5,11 @@ textos! {
     cena_simule;
     cena_previsao;
     cena_passa_takt;
+    cena_viva_legenda;
+    cena_viva_mudou;
+    missao_esquema;
+    missao_cena_soltar;
+    missao_cena_fixar;
     missao_meta_atingida;
     missao_dentro_tolerancia;
     missao_meta_nao_atingida;
@@ -72,6 +77,9 @@ modelos! {
     cena_meta_menor(meta);
     cena_takt(takt);
     cena_parcela(parcela, modelo);
+    cena_viva_estado(estado, ocupacao);
+    cena_viva_ocupacao(ocupacao);
+    cena_viva_sairam(n);
     missao_erro_salvar_progresso(e);
     missao_competencias_erros(erros);
     missao_competencias_nao_registradas(e);

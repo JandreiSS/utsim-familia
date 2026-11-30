@@ -117,7 +117,20 @@ A tabela mostra cada indicador no estado inicial e na tentativa, com o intervalo
 - **dentro da tolerância**: o intervalo contém a meta e a média está dentro da faixa de tolerância da missão.
 - **meta não atingida**.
 
-Abaixo vêm a vista 2D, com uma replicação da fábrica animada (estações coloridas e com o estado escrito, filas como pilhas, peças andando nas setas), e as dicas automáticas, que explicam o que aconteceu e não descontam pontos.
+Abaixo vêm as dicas automáticas, que explicam o que aconteceu e não descontam pontos.
+
+**A fábrica em movimento.** Depois da rodada, uma replicação da sua tentativa toca sobre o próprio desenho do enunciado, que fica fixo no alto da tela enquanto o resto rola:
+
+- as peças em espera se empilham em cada fila, com a contagem ao lado, e andam de um objeto para o outro;
+- cada máquina ganha uma luz no piso e uma etiqueta com o estado escrito (trabalhando, ociosa, bloqueada, parada, em setup) e a porcentagem do tempo, até aquele instante, em que esteve ocupada. Numa estação com duas máquinas, a conta é das duas. No fim da replicação, o número é a utilização do relatório, com o tempo bloqueado;
+- cada saída conta quantas peças já saíram;
+- os botões sob a cena pausam, voltam ao início e mudam a velocidade.
+
+Numa cena com as máquinas muito próximas, como a linha de dez estações, a etiqueta mostra só a porcentagem, na cor do estado, e a legenda das cores aparece sob a cena.
+
+As peças da animação são os quadrados na cor do app. As caixas e os produtos pintados na imagem são só o cenário. Um cartão pisca quando o número dele muda, e a medida corre até o valor novo. Se você mexer numa decisão depois da rodada, a animação para e avisa: ela é da rodada anterior, e a fábrica da tela já é outra. Simule de novo para vê-la.
+
+O botão "Soltar a cena", no canto, faz a cena rolar junto com a página, e "Fixar a cena" a prende de novo. Ela também rola numa janela baixa (menos de 600 pontos de altura) e quando, com muitos cartões, ocuparia quase a janela toda. Missões sem enunciado desenhado, ou a entrega de um modelo cujos objetos não estão na imagem, mostram a vista 2D de antes: o esquema de caixas e setas, com as estações coloridas e o estado escrito. Quando a cena está viva, o mesmo esquema fica em "Esquema da linha", sob o resultado.
 
 Quando o UTSim está instalado pelo launcher no mesmo computador, aparece "Ver em 3D". O botão grava o modelo da tentativa (com a variante e as decisões do aluno) e a replicação animada na pasta do perfil (`3d/`) e abre o cliente 3D já mostrando a fábrica. Se o UTSim instalado ainda não tiver o cliente 3D, abre o visualizador com o modelo.
 

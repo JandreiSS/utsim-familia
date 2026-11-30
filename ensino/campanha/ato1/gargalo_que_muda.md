@@ -12,4 +12,4 @@ O gerente tem R$ 50.000 para investir numa única melhoria e está em dúvida en
 2. Escolha onde investir.
 3. Simule e confira se o lead time ficou em no máximo 30 minutos.
 
-Na vista 2D, observe como a fila muda de lugar quando a prensa quebra.
+Na animação, depois de simular, observe como a fila muda de lugar quando a prensa quebra.

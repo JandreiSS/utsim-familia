@@ -736,6 +736,14 @@ cena_meta_maior = objectif ≥ { $meta }
 cena_meta_menor = objectif ≤ { $meta }
 cena_takt = takt { $takt }
 cena_parcela = { $parcela } % { $modelo }
+cena_viva_estado = { $estado } · { $ocupacao } %
+cena_viva_ocupacao = { $ocupacao } %
+cena_viva_sairam = sorties : { $n }
+cena_viva_legenda = Le % est la part du temps où la machine a été occupée, jusqu'à cet instant.
+cena_viva_mudou = Vous avez changé les décisions après cet essai. Simulez à nouveau pour voir l'usine avec elles.
+missao_esquema = Schéma de la ligne
+missao_cena_soltar = Détacher la scène
+missao_cena_fixar = Épingler la scène
 
 # Editor: enunciado desenhado
 ed_cena = Énoncé dessiné

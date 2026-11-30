@@ -1,5 +1,8 @@
 //! The mission screen (statement, measures, prediction, levers with the budget,
 //! justification, hints, run, results with intervals and the 2D view) and the sandbox.
+//!
+//! The drawn statement is the stage of the mission ([`palco`]): pinned at the top while
+//! the rest scrolls, and after a run the replay plays on it (`crate::cena`).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -86,6 +89,13 @@ pub struct EstadoMissao {
     pub trabalho: Option<Trabalho<Rodada>>,
     pub resultado: Option<Resultado>,
     pub animacao: Option<Animacao>,
+    /// The replay plays on the picture of the statement (`crate::cena::viva`), not on the
+    /// scheme of boxes.
+    pub cena_viva: bool,
+    /// The decisions of the run the replay shows: the live scene stops when the student
+    /// changes them, because the picture would show a factory that is no longer the one
+    /// on the screen.
+    pub decisoes_rodada: Decisoes,
     pub erro: Option<String>,
     /// The task or machine picked by a click on the board or the grid.
     pub selecionada: Option<String>,
@@ -121,6 +131,8 @@ impl EstadoMissao {
             trabalho: None,
             resultado: None,
             animacao: None,
+            cena_viva: false,
+            decisoes_rodada: Decisoes::new(),
             erro: None,
             selecionada: None,
             caminho_modelo: String::new(),
@@ -263,7 +275,18 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                     .unidade
                     .clone()
                     .unwrap_or_else(|| "min".into());
-                m.animacao = Some(Animacao::new(rep, &unidade));
+                // The model that ran tells how many machines each station has.
+                let rodou = match &t.modelo {
+                    Some(txt) => utsim_model::Model::parse(txt).ok(),
+                    None => modelo_da_tentativa(m.missao(), &t.aluno, &t.decisoes).ok(),
+                };
+                let mut anim = Animacao::new(rep, &unidade);
+                if let Some(mo) = &rodou {
+                    anim = anim.com_modelo(mo);
+                }
+                m.cena_viva = crate::cena::viva(m.missao(), &t.decisoes, &anim.replay);
+                m.decisoes_rodada = t.decisoes.clone();
+                m.animacao = Some(anim);
                 app.progresso.registrar(&id, &res, t.dicas);
                 m.resultado = Some(res.clone());
                 m.rolar_resultado = true;
@@ -409,7 +432,98 @@ fn alavanca(ui: &mut Ui, a: &Alavanca, v: &mut f64, id: &str) -> bool {
     (antes - *v).abs() > 1e-12
 }
 
-pub fn tela_missao(app: &mut App, ui: &mut Ui) {
+/// Whether the stage is pinned at the top of the mission: it has a scene, the student did
+/// not let it go, and the window is tall enough for the scene and the rest (a scene with
+/// many cards, as tall as the window, scrolls with the page).
+pub fn palco_fixo(app: &App, ui: &Ui) -> bool {
+    let Some(m) = app.missao.as_ref() else {
+        return false;
+    };
+    let altura = ui.available_height();
+    m.missao().cena.is_some()
+        && !app.palco_solto
+        && altura >= 600.0
+        && app
+            .palco_altura
+            .filter(|(i, _)| *i == m.indice)
+            .is_none_or(|(_, h)| h <= 0.62 * altura)
+}
+
+/// The stage of the mission: the way back, the drawn statement and, after a run, the
+/// replay playing on it with its controls. `altura` limits the picture when the stage is
+/// pinned (the rest of the mission scrolls under it).
+pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
+    let Some(m) = app.missao.as_mut() else {
+        return;
+    };
+    let pacote = m.pacote.clone();
+    let mc = &pacote.missoes[m.indice];
+    let topo = ui.cursor().top();
+    let solto = app.palco_solto;
+    let (mut voltar, mut trocar) = (false, false);
+    ui.horizontal(|ui| {
+        voltar = ui.button(texto::missao_campanha()).clicked();
+        ui.label(
+            RichText::new(texto::f_literal(
+                texto::missao_numero(),
+                &[&numero_missao(&m.pacote, m.indice)],
+            ))
+            .weak(),
+        );
+        // Pinned, the student may let the scene scroll with the page; let go, pin it back.
+        if mc.cena.is_some() && (altura.is_some() || solto) {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let rotulo = if solto {
+                    texto::missao_cena_fixar()
+                } else {
+                    texto::missao_cena_soltar()
+                };
+                trocar = ui.small_button(rotulo).clicked();
+            });
+        }
+    });
+    // The replay is of the decisions of its run: other decisions, no live scene.
+    let viva = m.cena_viva && m.animacao.is_some();
+    let atual = viva && m.tentativa.decisoes == m.decisoes_rodada;
+    let curta = crate::cena::desenhar(
+        ui,
+        mc,
+        &m.tentativa.decisoes,
+        m.resultado.as_ref(),
+        m.animacao.as_ref().filter(|_| atual),
+        altura,
+    );
+    if atual && let Some(a) = m.animacao.as_mut() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(texto::missao_sua_fabrica()).strong());
+            a.controles(ui);
+            ui.label(RichText::new(texto::cena_viva_legenda()).weak());
+        });
+        if curta {
+            // Tags without the word of the state: the colours are told here.
+            Animacao::legenda(ui);
+        }
+    } else if viva {
+        ui.label(RichText::new(texto::cena_viva_mudou()).color(AMARELO));
+    }
+    let indice = m.indice;
+    app.palco_altura = Some((indice, ui.cursor().top() - topo));
+    if trocar {
+        app.palco_solto = !solto;
+    }
+    if voltar {
+        app.tela = Tela::Mapa;
+    }
+}
+
+/// The mission under its stage. `fixo`: the stage is already drawn, pinned above this.
+pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
+    if !fixo {
+        palco(app, ui, None);
+        if app.tela != Tela::Missao {
+            return;
+        }
+    }
     let aluno = app.aluno();
     let nome_aluno = app
         .config
@@ -432,20 +546,6 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui) {
     };
     let mc = m.missao().clone();
     let missao = &mc.missao;
-    ui.horizontal(|ui| {
-        if ui.button(texto::missao_campanha()).clicked() {
-            app.tela = Tela::Mapa;
-        }
-        ui.label(
-            RichText::new(texto::f_literal(
-                texto::missao_numero(),
-                &[&numero_missao(&m.pacote, m.indice)],
-            ))
-            .weak(),
-        );
-    });
-    let Some(m) = app.missao.as_mut() else { return };
-    crate::cena::desenhar(ui, &mc, &m.tentativa.decisoes, m.resultado.as_ref());
     texto::markdown(ui, &mc.texto);
     if !missao.conceitos.is_empty() {
         let nomes: Vec<String> = missao
@@ -929,8 +1029,16 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui) {
     }
     if let Some(a) = m.animacao.as_mut() {
         ui.separator();
-        secao(ui, texto::missao_sua_fabrica());
-        a.mostrar(ui);
+        if m.cena_viva {
+            // The replay plays on the stage; the scheme stays one click away (and open
+            // when the stage scrolls with the page, out of sight after a run).
+            egui::CollapsingHeader::new(texto::missao_esquema())
+                .default_open(!fixo)
+                .show(ui, |ui| a.esquema(ui));
+        } else {
+            secao(ui, texto::missao_sua_fabrica());
+            a.mostrar(ui);
+        }
     }
     if app.cliente_3d && m.animacao.is_some() {
         ui.horizontal(|ui| {

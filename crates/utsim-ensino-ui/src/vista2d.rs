@@ -29,6 +29,22 @@ pub struct Animacao {
     /// Recent moves (from, to, instant), drawn as items on the arrows.
     movimentos: VecDeque<(usize, usize, f64)>,
     posicoes: Vec<Pos2>,
+    /// Items that entered each block so far (the count of an exit).
+    pub entradas: Vec<usize>,
+    /// Servers of each block that works on items (1 until [`Animacao::com_modelo`] reads
+    /// the model that ran); `None` for the blocks that only hold them.
+    capacidade: Vec<Option<usize>>,
+    /// Item-time held by each block so far: for a machine, at most its servers (the ones
+    /// working and the ones held by an item that cannot leave); for a combiner or a
+    /// separator, the time in a busy state.
+    area: Vec<f64>,
+    /// Instant up to which `area` is added up.
+    relogio: f64,
+}
+
+/// Whether a block works on its items (it has servers and a state worth showing).
+pub fn trabalha(kind: &str) -> bool {
+    matches!(kind, "Processor" | "Combiner" | "Separator")
 }
 
 /// Where the playback starts: the first instant with a queue (some block holding two
@@ -86,6 +102,11 @@ impl Animacao {
     pub fn new(replay: Replay, unidade: &str) -> Animacao {
         let n = replay.blocks.len();
         let posicoes = layout(&replay);
+        let capacidade = replay
+            .blocks
+            .iter()
+            .map(|b| trabalha(&b.kind).then_some(1))
+            .collect();
         let mut a = Animacao {
             replay,
             t: 0.0,
@@ -98,26 +119,114 @@ impl Animacao {
             conteudo: vec![0; n],
             movimentos: VecDeque::new(),
             posicoes,
+            entradas: vec![0; n],
+            capacidade,
+            area: vec![0.0; n],
+            relogio: 0.0,
         };
         let t0 = instante_inicial(&a.replay);
         a.ir_para(t0);
         a
     }
 
+    /// Reads the servers of each machine from the model that ran, so the share of time a
+    /// station with two machines was busy counts both.
+    pub fn com_modelo(mut self, modelo: &utsim_model::Model) -> Animacao {
+        for (b, c) in self.replay.blocks.iter().zip(self.capacidade.iter_mut()) {
+            if c.is_none() {
+                continue;
+            }
+            if let Some(utsim_model::ObjectKind::Processor { capacity, .. }) = modelo
+                .objects
+                .iter()
+                .find(|o| o.name == b.name)
+                .map(|o| &o.kind)
+            {
+                *c = Some((*capacity).max(1));
+            }
+        }
+        let t = self.t;
+        self.reiniciar();
+        self.ir_para(t);
+        self
+    }
+
+    fn reiniciar(&mut self) {
+        self.cursor = 0;
+        self.t = 0.0;
+        self.onde.clear();
+        self.estados.iter_mut().for_each(|s| *s = State::Idle);
+        self.conteudo.iter_mut().for_each(|c| *c = 0);
+        self.entradas.iter_mut().for_each(|c| *c = 0);
+        self.area.iter_mut().for_each(|a| *a = 0.0);
+        self.relogio = 0.0;
+        self.movimentos.clear();
+    }
+
+    /// Adds the item-time of every block up to `t`.
+    fn acumular(&mut self, t: f64) {
+        let dt = t - self.relogio;
+        if dt <= 0.0 {
+            return;
+        }
+        for (i, a) in self.area.iter_mut().enumerate() {
+            let c = match self.capacidade[i] {
+                None => self.conteudo[i] as f64,
+                // A combiner holds the parts that wait for the rest of the set, and they
+                // are not work: its state tells when it is busy.
+                Some(_) if self.replay.blocks[i].kind != "Processor" => {
+                    if matches!(
+                        self.estados[i],
+                        State::Processing | State::Setup | State::Blocked | State::WaitingTransport
+                    ) {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                Some(k) => self.conteudo[i].min(k) as f64,
+            };
+            *a += c * dt;
+        }
+        self.relogio = t;
+    }
+
+    /// The share of the time so far that the servers of block `i` were busy (0 to 1), as
+    /// the report of the run counts it with the blocked time; `None` for a block that does
+    /// not work on items, and at the very start.
+    pub fn ocupacao(&self, i: usize) -> Option<f64> {
+        let cap = (*self.capacidade.get(i)?)?;
+        (self.t > 1e-9).then(|| (self.area[i] / (cap as f64 * self.t)).clamp(0.0, 1.0))
+    }
+
+    /// The servers of block `i`, when it works on items.
+    pub fn servidores(&self, i: usize) -> Option<usize> {
+        self.capacidade.get(i).copied().flatten()
+    }
+
+    /// The items on their way now: (from, to, how far from 0 to 1).
+    pub fn em_movimento(&self) -> impl Iterator<Item = (usize, usize, f32)> + '_ {
+        let dur = self.duracao_movimento();
+        self.movimentos
+            .iter()
+            .map(move |(a, b, t0)| (*a, *b, ((self.t - t0) / dur).clamp(0.0, 1.0) as f32))
+    }
+
     /// Moves the playback to `t` (backwards replays from the start).
     pub fn ir_para(&mut self, t: f64) {
         let t = t.clamp(0.0, self.replay.stop_time);
         if t < self.t || self.cursor == 0 {
-            self.cursor = 0;
-            self.onde.clear();
-            self.estados.iter_mut().for_each(|s| *s = State::Idle);
-            self.conteudo.iter_mut().for_each(|c| *c = 0);
-            self.movimentos.clear();
+            self.reiniciar();
         }
         while let Some(r) = self.replay.records.get(self.cursor) {
             if r.t > t {
                 break;
             }
+            let quando = r.t;
+            self.acumular(quando);
+            let Some(r) = self.replay.records.get(self.cursor) else {
+                break;
+            };
             match &r.event {
                 TraceEvent::Created { item, block } | TraceEvent::Unpacked { item, block } => {
                     self.onde.insert(*item, *block);
@@ -132,8 +241,11 @@ impl Animacao {
                     if let Some(c) = self.conteudo.get_mut(*to) {
                         *c += 1;
                     }
+                    if let Some(c) = self.entradas.get_mut(*to) {
+                        *c += 1;
+                    }
                     self.onde.insert(*item, *to);
-                    self.movimentos.push_back((*from, *to, r.t));
+                    self.movimentos.push_back((*from, *to, quando));
                 }
                 TraceEvent::Packed { item, .. } | TraceEvent::Destroyed { item } => {
                     if let Some(b) = self.onde.remove(item)
@@ -151,6 +263,7 @@ impl Animacao {
             }
             self.cursor += 1;
         }
+        self.acumular(t);
         self.t = t;
         let janela = self.duracao_movimento();
         while self.movimentos.front().is_some_and(|m| m.2 < t - janela) {
@@ -174,7 +287,14 @@ impl Animacao {
 
     /// The controls and the drawing.
     pub fn mostrar(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        self.controles(ui);
+        self.esquema(ui);
+    }
+
+    /// Pause, restart, speed and the instant shown; advances the playback by the time of
+    /// the frame. Called once a frame, by whoever draws the replay (the scheme or the scene).
+    pub fn controles(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .button(if self.pausado {
                     texto::vista_continuar()
@@ -212,6 +332,27 @@ impl Animacao {
         if !self.pausado && self.t < self.replay.stop_time {
             ui.ctx().request_repaint();
         }
+    }
+
+    /// The colours of the states, with their words.
+    pub fn legenda(ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            for (cor, nome) in [
+                (COR_TRABALHANDO, texto::vista_trabalhando()),
+                (COR_OCIOSA, texto::vista_ociosa()),
+                (COR_BLOQUEADA, texto::vista_bloqueada()),
+                (COR_QUEBRADA, texto::vista_parada_ou_quebrada()),
+                (COR_SETUP, texto::vista_em_setup()),
+            ] {
+                let (r, p) = ui.allocate_painter(vec2(12.0, 12.0), Sense::hover());
+                p.rect_filled(r.rect, CornerRadius::same(2), cor);
+                ui.label(nome);
+            }
+        });
+    }
+
+    /// The scheme of boxes and arrows at the instant shown.
+    pub fn esquema(&self, ui: &mut Ui) {
         let largura = ui.available_width().max(300.0);
         let (resp, painter) = ui.allocate_painter(vec2(largura, 300.0), Sense::hover());
         let rect = resp.rect;
@@ -249,24 +390,15 @@ impl Animacao {
                 painter.line_segment([ponta, ponta - dir * 9.0 + lado * (5.0 * s)], traco);
             }
         }
-        let dur = self.duracao_movimento();
-        for (a, b, t0) in &self.movimentos {
-            if !(self.desenha(*a) && self.desenha(*b)) {
+        for (a, b, f) in self.em_movimento() {
+            if !(self.desenha(a) && self.desenha(b)) {
                 continue;
             }
-            let f = ((self.t - t0) / dur).clamp(0.0, 1.0) as f32;
-            let p = pos[*a] + (pos[*b] - pos[*a]) * f;
+            let p = pos[a] + (pos[b] - pos[a]) * f;
             painter.circle_filled(p, 4.0, crate::ROXO);
         }
         // One box per machine: the content added up, the busiest state.
-        let prioridade = |st: State| match st {
-            State::Processing | State::Utilize => 5,
-            State::Setup => 4,
-            State::Blocked | State::WaitingTransport => 3,
-            State::Down | State::WaitingRepair | State::Maintenance | State::Stopped => 2,
-            State::Idle => 0,
-            _ => 1,
-        };
+        let prioridade = peso_estado;
         let mut caixas: Vec<(String, usize, usize, State, String)> = Vec::new();
         for (i, b) in self.replay.blocks.iter().enumerate() {
             if !desenhavel(&b.kind) {
@@ -346,19 +478,7 @@ impl Animacao {
                 );
             }
         }
-        ui.horizontal_wrapped(|ui| {
-            for (cor, nome) in [
-                (COR_TRABALHANDO, texto::vista_trabalhando()),
-                (COR_OCIOSA, texto::vista_ociosa()),
-                (COR_BLOQUEADA, texto::vista_bloqueada()),
-                (COR_QUEBRADA, texto::vista_parada_ou_quebrada()),
-                (COR_SETUP, texto::vista_em_setup()),
-            ] {
-                let (r, p) = ui.allocate_painter(vec2(12.0, 12.0), Sense::hover());
-                p.rect_filled(r.rect, CornerRadius::same(2), cor);
-                ui.label(nome);
-            }
-        });
+        Animacao::legenda(ui);
     }
 
     fn desenha(&self, i: usize) -> bool {
@@ -454,6 +574,19 @@ impl Animacao {
                 tela[i] += d;
             }
         }
+    }
+}
+
+/// Which state shows when several blocks are drawn as one (the copies of a machine): the
+/// one with the most to say.
+pub fn peso_estado(st: State) -> u8 {
+    match st {
+        State::Processing | State::Utilize => 5,
+        State::Setup => 4,
+        State::Blocked | State::WaitingTransport => 3,
+        State::Down | State::WaitingRepair | State::Maintenance | State::Stopped => 2,
+        State::Idle => 0,
+        _ => 1,
     }
 }
 

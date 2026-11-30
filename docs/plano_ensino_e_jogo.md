@@ -438,6 +438,44 @@ Missões com tempo de rodada grande (ato 7) mostram a barra de progresso e permi
 
 O desenho é esquemático, com caixas para estações, filas como pilhas de itens e setas do fluxo. A posição vem do `layout.rs` de `utsim-diagram`, ou das posições do modelo quando existem (ato 5). A animação lê o rastro do `Replay` e mostra itens andando, filas crescendo e estações coloridas pelo estado (trabalhando, ociosa, bloqueada, quebrada, em setup). Há controle de velocidade e pausa. É desenhada com o pintor do egui, sem dependência nova. A mesma vista serve para a caixa de areia e para o painel do professor.
 
+### 5.3.1 Cena viva (ED1, feita)
+
+Primeira fase do Ensino dinâmico (2026-11-30): o desenho do enunciado é o palco da missão. A
+replicação gravada toca sobre a imagem 3D, e a vista 2D esquemática fica para as missões sem cena.
+
+- **Onde cada objeto está.** `Cena::ancora_de_objeto` dá a âncora de um objeto do modelo que rodou:
+  o próprio nome numa linha e, num arranjo, a célula em que a máquina está (as cópias
+  `<máquina>__<rota>` são uma máquina só). As peças andam e esperam no pé do objeto (`nome@pe`), e
+  a etiqueta de estado fica na âncora do alto.
+- **O que se desenha** (`utsim-ensino-ui/src/cena.rs`, `pintar_viva`): a pilha da fila com a
+  contagem, as peças em movimento, as peças em trabalho no pé da máquina, a luz no piso na cor do
+  estado, a etiqueta com o estado e a ocupação, e o contador de cada saída.
+- **Ocupação.** `Animacao::ocupacao` soma, até o instante mostrado, os servidores ocupados de cada
+  máquina (o conteúdo, limitado à capacidade lida do modelo que rodou por `Animacao::com_modelo`).
+  Num combinador ou separador vale o tempo em estado ocupado, porque as peças que esperam o resto
+  do conjunto não são trabalho. No fim da replicação o número é `utilization_incl_blocked` do
+  relatório (teste `cena_viva_toca_sobre_o_enunciado`).
+- **Quando a cena é viva.** `cena::viva`: pelo menos metade das filas e máquinas que rodaram tem
+  âncora na imagem. Todas as missões da campanha com cena passam (teste
+  `cena_viva_acha_os_objetos_da_rodada`). Um modelo entregue com outros nomes cai no esquema.
+- **Palco fixo.** `missao::palco` desenha a volta à campanha, a cena e os controles da animação
+  fora da área que rola, com a imagem limitada a 42 % da altura. O palco rola com a página em três
+  casos: janela com menos de 600 pontos de altura, palco que no quadro anterior passou de 62 % dela
+  (a linha de dez estações, com os cartões em degraus) e "Soltar a cena" (`App::palco_solto`).
+- **Etiquetas.** Cada etiqueta procura o lugar livre mais perto, um ou dois degraus abaixo ou acima,
+  sem cobrir os cartões nem as outras. O lugar reservado tem a largura do maior texto possível,
+  para a vizinha não pular quando o estado muda de palavra. Com máquinas mais próximas do que essa
+  largura, as etiquetas ficam curtas (só a porcentagem, na cor do estado) e o palco mostra a
+  legenda das cores.
+- **Decisões mudadas.** A animação é da rodada que a gerou (`EstadoMissao::decisoes_rodada`).
+  Com outras decisões na tela ela não é desenhada, e um aviso pede nova rodada.
+- **Cartões.** Um cartão cujo conteúdo muda ganha um brilho que some em 0,9 s, e o número de uma
+  medida ou de um valor corre até o novo em 0,45 s.
+
+As fases seguintes do Ensino dinâmico: ED2, o gráfico da fila no tempo ligado à animação. ED3, as
+decisões na própria cena e uma amostra ao vivo de uma replicação. ED4, previsão e confronto em toda
+rodada. ED5, dicas que apontam para o objeto. ED6, medalhas e domínio dos conceitos.
+
 ### 5.4 Modo 3D (híbrido)
 
 - **Primeiro passo**: o botão "ver em 3D" grava o `.ron` da tentativa e o `Replay` e abre o cliente `utsim-3d` (pelo `--abrir` do launcher), se estiver instalado.

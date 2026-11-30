@@ -1,18 +1,27 @@
 //! The drawn statement at the top of a mission: the 3D picture of the process with the cards
 //! of the problem pinned to its objects (`utsim_ensino_core::cena`). The values are live:
 //! the loads follow the tasks the student drags, the measures show the result after the run.
+//!
+//! After a run the picture is the stage of the replay (the live scene): the items pile up
+//! at the queues and move between the objects, each machine carries a tag with its state
+//! (the word, never the colour alone) and the share of the time it was busy so far, and
+//! each exit counts what left. A card whose content changes glows for a moment, and a
+//! number runs to its new value.
 
 use egui::{
-    Color32, CornerRadius, FontId, Galley, Id, Pos2, Rect, Sense, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, pos2, vec2,
+    Align2, Color32, CornerRadius, FontId, Galley, Id, Painter, Pos2, Rect, Sense, Stroke,
+    StrokeKind, TextureHandle, TextureOptions, Ui, pos2, vec2,
 };
+use std::collections::BTreeMap;
 use std::sync::Arc;
-use utsim_ensino_core::cena::{Carga, Conteudo, conteudo};
+use utsim_core::State;
+use utsim_ensino_core::cena::{Carga, Cena, Conteudo, conteudo};
 use utsim_ensino_core::missao::{Decisoes, Objetivo};
 use utsim_ensino_core::nota::{Resultado, fmt_num};
 use utsim_ensino_core::pacote::MissaoCarregada;
 
 use crate::texto;
+use crate::vista2d::{Animacao, cor_estado, peso_estado, trabalha};
 
 /// The colours of the models of a mix, in their order (the same of the products in the
 /// picture would be better, but the picture is fixed: the colour is in the chips).
@@ -70,6 +79,369 @@ struct Bloco {
     borda: Option<Color32>,
     linhas: Vec<LinhaPronta>,
     tamanho: egui::Vec2,
+    /// From 1 (the content has just changed) down to 0: the glow around the card.
+    brilho: f32,
+}
+
+/// How long a card glows after its content changes, and a number takes to reach its new
+/// value, in seconds.
+const BRILHO: f64 = 0.9;
+const CORRIDA: f32 = 0.45;
+
+/// The glow of the card `id` now: its content (`marca`) is compared with the one of the
+/// frame before. A card seen for the first time does not glow.
+fn brilho(ui: &Ui, id: Id, marca: u64) -> f32 {
+    let agora = ui.input(|i| i.time);
+    let mudou = ui.ctx().data_mut(|d| {
+        let e = d.get_temp_mut_or_insert_with(id, || (marca, f64::NEG_INFINITY));
+        if e.0 != marca {
+            *e = (marca, agora);
+        }
+        e.1
+    });
+    let b = (1.0 - (agora - mudou) / BRILHO).clamp(0.0, 1.0) as f32;
+    if b > 0.0 {
+        ui.ctx().request_repaint();
+    }
+    b
+}
+
+/// The content with its number on the way to the new value (the measure after a run, a
+/// value that follows the decisions).
+fn em_corrida(ui: &Ui, id: Id, c: Conteudo) -> Conteudo {
+    let corre = |x: f64| {
+        let v = ui.ctx().animate_value_with_time(id, x as f32, CORRIDA) as f64;
+        // The end is the number itself, not its 32-bit copy.
+        if (v - x).abs() <= x.abs() * 1e-6 + 1e-9 {
+            x
+        } else {
+            v
+        }
+    };
+    match c {
+        Conteudo::Metrica {
+            rotulo,
+            unidade,
+            casas,
+            objetivo,
+            meta,
+            valor: Some(x),
+            ok,
+        } => Conteudo::Metrica {
+            rotulo,
+            unidade,
+            casas,
+            objetivo,
+            meta,
+            valor: Some(corre(x)),
+            ok,
+        },
+        Conteudo::Valor {
+            rotulo,
+            valor,
+            unidade,
+            casas,
+        } => Conteudo::Valor {
+            rotulo,
+            valor: corre(valor),
+            unidade,
+            casas,
+        },
+        outro => outro,
+    }
+}
+
+/// Whether the replay can play on the picture of the mission: at least half of the queues
+/// and machines that ran are in it. A delivered model with other names, or a mission
+/// without a scene, plays on the scheme of boxes instead.
+pub fn viva(mc: &MissaoCarregada, d: &Decisoes, replay: &utsim_model::replay::Replay) -> bool {
+    let Some(cc) = &mc.cena else {
+        return false;
+    };
+    let (mut total, mut na_imagem) = (0usize, 0usize);
+    for b in &replay.blocks {
+        if b.kind != "Queue" && !trabalha(&b.kind) {
+            continue;
+        }
+        total += 1;
+        if cc
+            .ancoras
+            .nos
+            .contains_key(&Cena::ancora_de_objeto(&mc.missao, &b.name, d))
+        {
+            na_imagem += 1;
+        }
+    }
+    na_imagem > 0 && 2 * na_imagem >= total
+}
+
+/// What the live scene shows at one anchor: the blocks of the replay drawn there (the
+/// copies of a machine of a layout are one machine).
+struct Lugar {
+    kind: String,
+    conteudo: usize,
+    estado: State,
+    ocupacao: Option<f64>,
+    servidores: usize,
+    entradas: usize,
+}
+
+/// One item of the replay: a small crate in the colour of the app, apart from the
+/// products painted in the picture.
+fn peca(p: &Painter, centro: Pos2, lado: f32) {
+    let r = Rect::from_center_size(centro, vec2(lado, lado));
+    p.rect(
+        r,
+        CornerRadius::same(2),
+        crate::ROXO,
+        Stroke::new(1.0, Color32::WHITE),
+        StrokeKind::Inside,
+    );
+}
+
+/// The font of the tags of the live scene.
+fn fonte_etiqueta() -> FontId {
+    FontId::proportional(12.5)
+}
+
+/// A small tag with white text on `fundo`, centred at `centro`; `barra` (0 to 1) fills a
+/// line along its bottom. It takes the nearest place, one or two steps below or above, that
+/// covers nothing in `ocupados` (the cards and the tags already placed), and stays where it
+/// is when there is none. `largura` is the room it keeps: the widest text the tag can show,
+/// so a neighbour does not jump when the state changes the word.
+fn etiqueta(
+    p: &Painter,
+    centro: Pos2,
+    t: &str,
+    fundo: Color32,
+    barra: Option<f32>,
+    largura: f32,
+    ocupados: &mut Vec<Rect>,
+) {
+    let g = p.layout_no_wrap(t.to_string(), fonte_etiqueta(), Color32::WHITE);
+    let altura = g.size().y + 7.0;
+    let base = Rect::from_center_size(centro, vec2(largura.max(g.size().x + 14.0), altura));
+    let lugar = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0]
+        .iter()
+        .map(|k| base.translate(vec2(0.0, k * (altura + 3.0))))
+        .find(|r| !ocupados.iter().any(|o| o.intersects(*r)))
+        .unwrap_or(base);
+    ocupados.push(lugar);
+    let r = Rect::from_center_size(lugar.center(), g.size() + vec2(14.0, 7.0));
+    p.rect(
+        r,
+        CornerRadius::same(8),
+        fundo,
+        Stroke::new(1.0, Color32::from_white_alpha(200)),
+        StrokeKind::Outside,
+    );
+    if let Some(f) = barra {
+        let trilho = Rect::from_min_max(
+            pos2(r.left() + 6.0, r.bottom() - 3.5),
+            pos2(r.right() - 6.0, r.bottom() - 1.5),
+        );
+        p.rect_filled(trilho, CornerRadius::same(1), Color32::from_black_alpha(70));
+        let mut cheio = trilho;
+        cheio.set_width(trilho.width() * f.clamp(0.0, 1.0));
+        p.rect_filled(cheio, CornerRadius::same(1), Color32::WHITE);
+    }
+    p.galley(
+        r.center() - g.size() / 2.0 - vec2(0.0, 1.0),
+        g,
+        Color32::WHITE,
+    );
+}
+
+/// Draws the replay at its instant over the picture: `ponto` gives the place on the screen
+/// of an anchor of the picture, `s` is the scale the picture is drawn at and `cartoes` are
+/// the cards, which the tags keep clear of. Returns whether the tags are short (machines
+/// too close for the word of the state: the tag has the share of busy time in the colour
+/// of the state, and the caller shows the words of the colours).
+fn pintar_viva(
+    p: &Painter,
+    a: &Animacao,
+    mc: &MissaoCarregada,
+    d: &Decisoes,
+    ponto: &dyn Fn(&str) -> Option<Pos2>,
+    s: f32,
+    cartoes: &[Rect],
+) -> bool {
+    let nomes: Vec<String> = a
+        .replay
+        .blocks
+        .iter()
+        .map(|b| Cena::ancora_de_objeto(&mc.missao, &b.name, d))
+        .collect();
+    // On the floor: the foot of the object, or its only anchor.
+    let chao = |no: &str| ponto(&format!("{no}@pe")).or_else(|| ponto(no));
+    let mut lugares: BTreeMap<&str, Lugar> = BTreeMap::new();
+    for (i, b) in a.replay.blocks.iter().enumerate() {
+        if matches!(b.kind.as_str(), "Dispatcher" | "Transporter") || ponto(&nomes[i]).is_none() {
+            continue;
+        }
+        let l = lugares.entry(nomes[i].as_str()).or_insert(Lugar {
+            kind: b.kind.clone(),
+            conteudo: 0,
+            estado: State::Idle,
+            ocupacao: None,
+            servidores: 0,
+            entradas: 0,
+        });
+        l.conteudo += a.conteudo[i];
+        l.entradas += a.entradas[i];
+        if peso_estado(a.estados[i]) > peso_estado(l.estado) {
+            l.estado = a.estados[i];
+        }
+        if trabalha(&b.kind) {
+            l.kind = b.kind.clone();
+            l.servidores = l.servidores.max(a.servidores(i).unwrap_or(1));
+            if let Some(o) = a.ocupacao(i) {
+                l.ocupacao = Some((l.ocupacao.unwrap_or(0.0) + o).min(1.0));
+            }
+        }
+    }
+    let lado = (22.0 * s).clamp(8.0, 12.0);
+    let passo = lado + 2.0;
+    // Left to right and top to bottom, so each tag keeps its place from frame to frame.
+    let mut ordem: Vec<(&str, &Lugar, Pos2)> = lugares
+        .iter()
+        .filter_map(|(no, l)| Some((*no, l, chao(no)?)))
+        .collect();
+    ordem.sort_by(|x, y| x.2.x.total_cmp(&y.2.x).then(x.2.y.total_cmp(&y.2.y)));
+    let mut ocupados: Vec<Rect> = cartoes.to_vec();
+    // The room of a state tag: its widest text.
+    let largura_estado = [
+        texto::vista_trabalhando(),
+        texto::vista_ociosa(),
+        texto::vista_bloqueada(),
+        texto::vista_parada(),
+        texto::vista_setup(),
+    ]
+    .iter()
+    .map(|e| {
+        p.layout_no_wrap(
+            texto::f(texto::cena_viva_estado(), &[e, &"100"]),
+            fonte_etiqueta(),
+            Color32::WHITE,
+        )
+        .size()
+        .x
+    })
+    .fold(0.0, f32::max)
+        + 14.0;
+    // Machines closer than a tag with the word (the stations of a balanced line): short tags.
+    let altos: Vec<Pos2> = ordem
+        .iter()
+        .filter(|(_, l, _)| trabalha(&l.kind))
+        .map(|(no, _, pe)| ponto(no).unwrap_or(*pe))
+        .collect();
+    let curta = altos.iter().enumerate().any(|(i, x)| {
+        altos[i + 1..]
+            .iter()
+            .any(|y| (x.x - y.x).abs() < largura_estado + 4.0 && (x.y - y.y).abs() < 24.0)
+    });
+    let largura_estado = if curta {
+        p.layout_no_wrap(
+            texto::f(texto::cena_viva_ocupacao(), &[&"100"]),
+            fonte_etiqueta(),
+            Color32::WHITE,
+        )
+        .size()
+        .x + 14.0
+    } else {
+        largura_estado
+    };
+    // The light on the floor under each machine, in the colour of its state.
+    for (no, l) in &lugares {
+        if !trabalha(&l.kind) {
+            continue;
+        }
+        let Some(pe) = chao(no) else { continue };
+        let (cor, _) = cor_estado(&l.kind, l.estado, l.conteudo);
+        let raio = vec2(78.0 * s, 22.0 * s);
+        p.add(egui::epaint::EllipseShape::filled(
+            pe,
+            raio,
+            cor.gamma_multiply(0.30),
+        ));
+        p.add(egui::epaint::EllipseShape::stroke(
+            pe,
+            raio,
+            Stroke::new(2.5, cor),
+        ));
+    }
+    // The items on their way, in a low arc.
+    for (de, para, f) in a.em_movimento() {
+        let (Some(pa), Some(pb)) = (chao(&nomes[de]), chao(&nomes[para])) else {
+            continue;
+        };
+        if nomes[de] == nomes[para] {
+            continue;
+        }
+        let salto = (f * std::f32::consts::PI).sin() * 7.0;
+        peca(p, pa + (pb - pa) * f - vec2(0.0, lado / 2.0 + salto), lado);
+    }
+    for (no, l, pe) in ordem {
+        if trabalha(&l.kind) {
+            // The items being worked on, side by side at the foot of the machine.
+            let n = l.conteudo.min(6);
+            for k in 0..n {
+                let x = pe.x + (k as f32 - (n as f32 - 1.0) / 2.0) * passo;
+                peca(p, pos2(x, pe.y - lado / 2.0), lado);
+            }
+            let (cor, estado) = cor_estado(&l.kind, l.estado, l.conteudo);
+            let t = match l.ocupacao {
+                Some(o) if curta => {
+                    texto::f(texto::cena_viva_ocupacao(), &[&format!("{:.0}", 100.0 * o)])
+                }
+                Some(o) => texto::f(
+                    texto::cena_viva_estado(),
+                    &[&estado, &format!("{:.0}", 100.0 * o)],
+                ),
+                None => estado.to_string(),
+            };
+            // Under the anchor of the top, where the stem of a card ends.
+            let alto = ponto(no).unwrap_or(pe) + vec2(0.0, 15.0);
+            etiqueta(
+                p,
+                alto,
+                &t,
+                cor,
+                l.ocupacao.map(|o| o as f32),
+                largura_estado,
+                &mut ocupados,
+            );
+        } else if l.kind == "Sink" {
+            etiqueta(
+                p,
+                pe + vec2(0.0, 14.0),
+                &texto::f(texto::cena_viva_sairam(), &[&l.entradas]),
+                NEUTRO,
+                None,
+                0.0,
+                &mut ocupados,
+            );
+        } else if l.conteudo > 0 {
+            // The queue: rows of five from the floor up, and how many.
+            let n = l.conteudo;
+            for k in 0..n.min(15) {
+                let (col, fila) = ((k % 5) as f32, (k / 5) as f32);
+                peca(
+                    p,
+                    pos2(pe.x + (col - 2.0) * passo, pe.y - lado / 2.0 - fila * passo),
+                    lado,
+                );
+            }
+            p.text(
+                pos2(pe.x + 3.0 * passo, pe.y - lado / 2.0),
+                Align2::LEFT_CENTER,
+                format!("{n}"),
+                FontId::proportional(15.0),
+                Color32::WHITE,
+            );
+        }
+    }
+    curta
 }
 
 fn numero(v: f64, casas: u32) -> String {
@@ -188,13 +560,24 @@ fn linhas_de(c: &Conteudo, unidade: &str) -> (Vec<Linha>, Color32, Option<Color3
     }
 }
 
-/// Draws the scene of the mission, when it has one, at the width of `ui`.
-pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Option<&Resultado>) {
+/// Draws the scene of the mission, when it has one, at the width of `ui`. `viva` is the
+/// replay that plays over the picture (see [`viva`]). `altura` limits the height of the
+/// picture (the scene pinned at the top of the mission leaves room for the rest) and
+/// centres it. Returns whether the tags of the live scene are short, without the word of
+/// the state: the caller shows the legend of the colours.
+pub fn desenhar(
+    ui: &mut Ui,
+    mc: &MissaoCarregada,
+    d: &Decisoes,
+    resultado: Option<&Resultado>,
+    viva: Option<&Animacao>,
+    altura: Option<f32>,
+) -> bool {
     let Some(cc) = &mc.cena else {
-        return;
+        return false;
     };
     let Some(tex) = textura(ui, &format!("{}:{}", mc.missao.id, cc.cena.imagem), &cc.png) else {
-        return;
+        return false;
     };
     let missao = &mc.missao;
     // The numbers of the problem that are not on an object: the takt and the mix.
@@ -224,7 +607,11 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
     }
     let a = &cc.ancoras;
     // At most 80 % of the size of the picture in pixels: a narrow scene is not blown up.
-    let largura = ui.available_width().min(a.largura as f32 * 0.8);
+    let mut largura = ui.available_width().min(a.largura as f32 * 0.8);
+    if let Some(h) = altura {
+        // Not under 480 points wide: the cards keep their size and would pile up.
+        largura = largura.min((h * a.largura as f32 / a.altura as f32).max(480.0));
+    }
     let s = largura / a.largura as f32;
     // The cards are laid out first, in the coordinates of the picture (0, 0 at its corner);
     // the drawing then grows above and below the picture as far as they go.
@@ -234,12 +621,16 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
     let fonte_forte = FontId::proportional(14.5);
     let largura_max = 260.0;
     let mut blocos: Vec<Bloco> = Vec::new();
-    for c in &cc.cena.cartoes {
+    for (k, c) in cc.cena.cartoes.iter().enumerate() {
         let no = utsim_ensino_core::cena::Cena::ancora(missao, c, d);
         let Some(p) = a.nos.get(&no) else { continue };
         let Some(ct) = conteudo(missao, c, d, resultado) else {
             continue;
         };
+        let id = Id::new(("cartao", &missao.id, k));
+        let marca = egui::util::hash(format!("{ct:?}"));
+        let brilho = brilho(ui, id, marca);
+        let ct = em_corrida(ui, id.with("valor"), ct);
         let (linhas, fundo, borda) = linhas_de(&ct, &cc.cena.unidade);
         let mut gs = Vec::new();
         let mut w: f32 = 0.0;
@@ -269,6 +660,7 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
             borda,
             linhas: gs,
             tamanho: vec2(w + 16.0, h + 10.0),
+            brilho,
         });
     }
     // Left to right, each card goes over (or under) its anchor and climbs until it does
@@ -304,8 +696,13 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
         lugares[i] = caixa;
     }
     let limites = lugares.iter().fold(r, |acc, c| acc.union(*c)).expand(4.0);
-    let (resp, painter) = ui.allocate_painter(limites.size(), Sense::hover());
-    let desloca = resp.rect.min - limites.min;
+    let folga = if altura.is_some() {
+        (ui.available_width() - limites.width()).max(0.0)
+    } else {
+        0.0
+    };
+    let (resp, painter) = ui.allocate_painter(limites.size() + vec2(folga, 0.0), Sense::hover());
+    let desloca = resp.rect.min - limites.min + vec2(folga / 2.0, 0.0);
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     painter.image(tex.id(), r.translate(desloca), uv, Color32::WHITE);
     // The machines of a layout, each moved from the reference cell to its cell, from the back
@@ -333,6 +730,24 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
             recorte.image(t.id(), rect, uv, Color32::WHITE);
         }
     }
+    let mut curta = false;
+    if let Some(anim) = viva {
+        let ponto = |no: &str| {
+            a.nos
+                .get(no)
+                .map(|p| r.min + desloca + vec2(p[0] as f32 * s, p[1] as f32 * s))
+        };
+        let cartoes: Vec<Rect> = lugares.iter().map(|c| c.translate(desloca)).collect();
+        curta = pintar_viva(
+            &painter.with_clip_rect(r.translate(desloca).expand(24.0)),
+            anim,
+            mc,
+            d,
+            &ponto,
+            s,
+            &cartoes,
+        );
+    }
     for (b, caixa) in blocos.iter().zip(&lugares) {
         let caixa = &caixa.translate(desloca);
         let ancora = b.ancora + desloca;
@@ -353,6 +768,14 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
             b.borda.map_or(Stroke::NONE, |c| Stroke::new(2.5, c)),
             StrokeKind::Inside,
         );
+        if b.brilho > 0.0 {
+            painter.rect_stroke(
+                caixa.expand(2.0 + 4.0 * (1.0 - b.brilho)),
+                CornerRadius::same(9),
+                Stroke::new(3.0, crate::ROXO.gamma_multiply(b.brilho)),
+                StrokeKind::Outside,
+            );
+        }
         let mut y = caixa.top() + 5.0;
         for (g, chip) in &b.linhas {
             match chip {
@@ -381,6 +804,7 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, resultado: Opti
         }
     }
     ui.add_space(4.0);
+    curta
 }
 
 fn chip_ui(ui: &mut Ui, t: &str, cor: Color32) {

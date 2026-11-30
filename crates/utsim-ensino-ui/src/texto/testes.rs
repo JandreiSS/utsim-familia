@@ -237,6 +237,10 @@ const NAO_SAO_TEXTO: &[&str] = &[
     "Dispatcher",
     "Transporter",
     "Processor",
+    "Combiner",
+    "Separator",
+    // The anchor at the foot of an object of the scene.
+    "{no}@pe",
     "Queue",
     "Conveyor",
     "Source",

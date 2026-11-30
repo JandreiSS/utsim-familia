@@ -81,6 +81,11 @@ pub struct App {
     pub progresso: Progresso,
     pub tela: Tela,
     pub missao: Option<missao::EstadoMissao>,
+    /// The student let the stage of the missions go: it scrolls with the page.
+    pub palco_solto: bool,
+    /// The height the stage of mission `.0` took in the last frame (see
+    /// [`missao::palco_fixo`]).
+    pub palco_altura: Option<(usize, f32)>,
     pub areia: Option<missao::EstadoAreia>,
     pub turma: turma::EstadoTurma,
     pub professor: turma::EstadoProfessor,
@@ -188,6 +193,8 @@ impl App {
             progresso,
             tela,
             missao: None,
+            palco_solto: false,
+            palco_altura: None,
             areia: None,
             turma: turma::EstadoTurma::default(),
             professor: turma::EstadoProfessor::default(),
@@ -396,11 +403,18 @@ impl App {
             });
         }
         egui::CentralPanel::default().show(ui, |ui| {
+            // The stage of a mission stays in sight: only what is under it scrolls.
+            let fixo = self.tela == Tela::Missao && missao::palco_fixo(self, ui);
+            if fixo {
+                let altura = ui.available_height() * 0.42;
+                missao::palco(self, ui, Some(altura));
+                ui.separator();
+            }
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| match self.tela {
                     Tela::Mapa => self.tela_mapa(ui),
-                    Tela::Missao => missao::tela_missao(self, ui),
+                    Tela::Missao => missao::tela_missao(self, ui, fixo),
                     Tela::Areia => missao::tela_areia(self, ui),
                     Tela::Glossario => self.tela_glossario(ui),
                     Tela::Turma => turma::tela_turma(self, ui),

@@ -16,4 +16,4 @@ O galpão tem uma grade de 4 por 3 células de 10 m. A doca é fixa, na segunda 
 2. Arraste as máquinas para as células da grade.
 3. Simule. A meta é um momento de transporte de no máximo 7.600 m por dia (viagens vezes metros).
 
-A vista 2D mostra as peças andando entre as máquinas na posição que você escolheu.
+Depois de simular, a animação mostra as peças andando entre as máquinas na posição que você escolheu.

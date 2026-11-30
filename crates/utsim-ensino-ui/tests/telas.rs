@@ -118,6 +118,89 @@ fn aluno_resolve_a_missao_1_1() {
     }
 }
 
+/// The live scene (ED1): after a run of mission 1.1 the replay plays on the drawn statement,
+/// with the numbers of the report of that replication, and stops when the decisions change.
+#[test]
+fn cena_viva_toca_sobre_o_enunciado() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    app.abrir_missao(0);
+    frames(&mut app, &ctx, 2);
+    {
+        let m = app.missao.as_mut().unwrap();
+        assert!(m.animacao.is_none() && !m.cena_viva);
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 3);
+    let m = app.missao.as_mut().unwrap();
+    assert!(m.cena_viva, "a missão 1.1 tem cena e todos os objetos nela");
+    assert_eq!(m.decisoes_rodada, m.tentativa.decisoes);
+    let a = m.animacao.as_mut().unwrap();
+    let bloco = |a: &utsim_ensino_ui::vista2d::Animacao, nome: &str| {
+        a.replay.blocks.iter().position(|b| b.name == nome).unwrap()
+    };
+    let (corte, furacao, saida, fila) = (
+        bloco(a, "corte"),
+        bloco(a, "furacao"),
+        bloco(a, "saida"),
+        bloco(a, "fila_corte"),
+    );
+    // The model that ran: two machines at the drilling, one at the cut.
+    assert_eq!(a.servidores(furacao), Some(2));
+    assert_eq!(a.servidores(corte), Some(1));
+    assert_eq!(a.servidores(fila), None);
+    assert_eq!(a.ocupacao(fila), None);
+    // At the end, the share of busy time is the utilisation of the report of the run (with
+    // the blocked time), and the exit counted what the report says it received.
+    a.ir_para(a.replay.stop_time);
+    for i in [corte, furacao] {
+        let nome = a.replay.blocks[i].name.clone();
+        let u = a.replay.report.block(&nome).unwrap().utilization().unwrap();
+        let o = a.ocupacao(i).unwrap();
+        assert!(
+            (o - u.incl_blocked).abs() < 0.01,
+            "{nome}: ocupação {o}, relatório {}",
+            u.incl_blocked
+        );
+    }
+    assert_eq!(
+        a.entradas[saida] as u64,
+        a.replay.report.block("saida").unwrap().input
+    );
+    // Halfway, less left than at the end, and going back replays from the start.
+    let no_fim = a.entradas[saida];
+    a.ir_para(a.replay.stop_time / 2.0);
+    assert!(a.entradas[saida] < no_fim && a.entradas[saida] > 0);
+    assert!(a.em_movimento().all(|(_, _, f)| (0.0..=1.0).contains(&f)));
+    a.pausado = true;
+    frames(&mut app, &ctx, 2);
+
+    // Other decisions: the picture would show a factory that is not the one on the screen.
+    let m = app.missao.as_mut().unwrap();
+    m.tentativa.decisoes.insert("furacao".into(), 1.0);
+    assert_ne!(m.decisoes_rodada, m.tentativa.decisoes);
+    frames(&mut app, &ctx, 2);
+    assert_eq!(app.tela, Tela::Missao);
+
+    // A short window: the stage scrolls with the page, and nothing breaks.
+    let baixa = RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1000.0, 480.0),
+        )),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(baixa, |ui| app.draw(ui));
+    out.textures_delta.clear();
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

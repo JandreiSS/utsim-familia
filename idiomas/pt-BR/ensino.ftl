@@ -730,6 +730,14 @@ cena_meta_maior = meta ≥ { $meta }
 cena_meta_menor = meta ≤ { $meta }
 cena_takt = takt { $takt }
 cena_parcela = { $parcela } % { $modelo }
+cena_viva_estado = { $estado } · { $ocupacao } %
+cena_viva_ocupacao = { $ocupacao } %
+cena_viva_sairam = saíram { $n }
+cena_viva_legenda = A % é a parte do tempo em que a máquina esteve ocupada, até este instante.
+cena_viva_mudou = Você mudou as decisões depois desta rodada. Simule de novo para ver a fábrica com elas.
+missao_esquema = Esquema da linha
+missao_cena_soltar = Soltar a cena
+missao_cena_fixar = Fixar a cena
 
 # Editor: enunciado desenhado
 ed_cena = Enunciado desenhado

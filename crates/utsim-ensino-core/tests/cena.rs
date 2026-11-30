@@ -369,3 +369,75 @@ fn mover_tira_a_operadora_de_tras_das_maquinas() {
     let maquinas = p.objetos.iter().filter(|o| o.elemento == "cnc").count();
     assert_eq!(maquinas, 3);
 }
+
+/// The live scene: the replay of each mission of the campaign with a scene finds its queues
+/// and machines in the picture (at least half of them, the rule of the screen), so the run
+/// plays on the drawn statement and not on the scheme of boxes.
+#[test]
+fn cena_viva_acha_os_objetos_da_rodada() {
+    let pacote = carregar_campanha().unwrap();
+    let mut com_cena = 0;
+    for mc in &pacote.missoes {
+        let Some(cc) = &mc.cena else { continue };
+        com_cena += 1;
+        let d = mc.missao.decisoes_iniciais();
+        // A modelling mission draws its reference model, and plays what the student delivers.
+        let rep = match &mc.gabarito {
+            Some(g) => {
+                let mut g = g.clone();
+                g.run.stop_time = g.run.stop_time.min(480.0);
+                g.run.warmup = 0.0;
+                g.replay(0).map_err(|e| e.to_string())
+            }
+            None => utsim_ensino_core::motor::replay(mc, "2027001", &d).map_err(|e| e.to_string()),
+        }
+        .unwrap_or_else(|e| panic!("{}: {e}", mc.missao.id));
+        let (mut total, mut achados, mut faltam) = (0, 0, Vec::new());
+        for b in &rep.blocks {
+            if !matches!(
+                b.kind.as_str(),
+                "Queue" | "Processor" | "Combiner" | "Separator"
+            ) {
+                continue;
+            }
+            total += 1;
+            if cc
+                .ancoras
+                .nos
+                .contains_key(&Cena::ancora_de_objeto(&mc.missao, &b.name, &d))
+            {
+                achados += 1;
+            } else {
+                faltam.push(b.name.as_str());
+            }
+        }
+        assert!(
+            achados > 0 && 2 * achados >= total,
+            "{}: só {achados} de {total} objetos estão na imagem; faltam {faltam:?}",
+            mc.missao.id
+        );
+    }
+    assert!(com_cena >= 30, "{com_cena} missões com cena");
+}
+
+/// In a layout, the copies of a machine (one per route) are drawn at the cell the machine
+/// is in, and follow it when the student moves it.
+#[test]
+fn cena_viva_segue_a_maquina_do_arranjo() {
+    let pacote = carregar_campanha().unwrap();
+    let mc = pacote
+        .missoes
+        .iter()
+        .find(|m| m.missao.id == "ato5/oficina")
+        .unwrap();
+    let a = mc.missao.arranjo.as_ref().unwrap();
+    let d = mc.missao.decisoes_iniciais();
+    let pos = a.posicoes(&mc.missao.completar(&d));
+    let (id, cel) = pos.iter().next().unwrap();
+    let copia = format!("{id}__rota");
+    assert_eq!(
+        Cena::ancora_de_objeto(&mc.missao, &copia, &d),
+        utsim_ensino_core::cena::ancora_celula(*cel)
+    );
+    assert_eq!(Cena::ancora_de_objeto(&mc.missao, "chegada", &d), "chegada");
+}

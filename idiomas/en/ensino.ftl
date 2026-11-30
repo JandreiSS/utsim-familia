@@ -730,6 +730,14 @@ cena_meta_maior = goal ≥ { $meta }
 cena_meta_menor = goal ≤ { $meta }
 cena_takt = takt { $takt }
 cena_parcela = { $parcela } % { $modelo }
+cena_viva_estado = { $estado } · { $ocupacao }%
+cena_viva_ocupacao = { $ocupacao }%
+cena_viva_sairam = exited: { $n }
+cena_viva_legenda = The % is the share of the time the machine was busy, up to this instant.
+cena_viva_mudou = You changed the decisions after this run. Simulate again to see the factory with them.
+missao_esquema = Diagram of the line
+missao_cena_soltar = Unpin the scene
+missao_cena_fixar = Pin the scene
 
 # Editor: enunciado desenhado
 ed_cena = Drawn statement

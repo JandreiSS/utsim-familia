@@ -439,6 +439,22 @@ impl Cena {
         c.no.clone()
     }
 
+    /// The anchor of the object `nome` of the model that ran, for the decisions `d`: where
+    /// the live scene draws its queue, its state and the items that reach it. The name
+    /// itself in a line; in a layout, the copies of a machine (`<maquina>__<fluxo>`) are at
+    /// the cell the machine is in. The picture may not have that anchor (a hidden object,
+    /// the entry and the exit of the routes of a layout): the caller looks it up.
+    pub fn ancora_de_objeto(missao: &Missao, nome: &str, d: &Decisoes) -> String {
+        let base = nome.split("__").next().unwrap_or(nome);
+        if let Some(a) = &missao.arranjo
+            && a.maquinas.iter().any(|m| m.id == base)
+            && let Some(cel) = a.posicoes(&missao.completar(d)).get(base)
+        {
+            return ancora_celula(*cel);
+        }
+        nome.to_string()
+    }
+
     /// Problems of the scene against its mission and model (the picture and the anchors
     /// are checked where the package is read).
     pub fn validar(&self, missao: &Missao, modelo: &Model) -> Vec<String> {

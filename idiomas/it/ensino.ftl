@@ -736,6 +736,14 @@ cena_meta_maior = obiettivo ≥ { $meta }
 cena_meta_menor = obiettivo ≤ { $meta }
 cena_takt = takt { $takt }
 cena_parcela = { $parcela } % { $modelo }
+cena_viva_estado = { $estado } · { $ocupacao } %
+cena_viva_ocupacao = { $ocupacao } %
+cena_viva_sairam = uscite: { $n }
+cena_viva_legenda = La % è la parte del tempo in cui la macchina è stata occupata, fino a questo istante.
+cena_viva_mudou = Hai cambiato le decisioni dopo questo tentativo. Simula di nuovo per vedere la fabbrica con esse.
+missao_esquema = Schema della linea
+missao_cena_soltar = Sblocca la scena
+missao_cena_fixar = Fissa la scena
 
 # Editor: enunciado desenhado
 ed_cena = Enunciato disegnato
