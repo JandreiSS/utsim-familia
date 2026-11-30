@@ -344,6 +344,7 @@ fn o_professor_registra_a_turma_no_programa() {
             tentativas: 1,
             dicas: 0,
             resolvida: true,
+            ..Default::default()
         })
     };
     let linha = |a: Aluno, avisos: Vec<String>| LinhaMatriz {

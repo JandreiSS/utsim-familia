@@ -214,7 +214,8 @@ fn previsao_confirmada_no_progresso() {
         ("gargalo".to_string(), RespostaPrevisao::Escolha(1)),
         ("fila".to_string(), RespostaPrevisao::Valor(3.5)),
     ]);
-    p.confirmar_previsao("ato1/little", &previsoes);
+    p.confirmar_previsao("ato1/little", &previsoes, Some(2));
+    assert_eq!(p.registro("ato1/little").unwrap().confianca, Some(2));
     // Confirming is not playing: no attempt, no star, the next mission still locked.
     let r = p.registro("ato1/little").unwrap();
     assert_eq!((r.tentativas, r.estrelas, r.resolvida), (0, 0, false));

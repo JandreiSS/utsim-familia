@@ -34,6 +34,81 @@ pub struct Tentativa {
     /// sets it from the signed record).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub aluno: String,
+    /// The bet of the student, before this run, on what the main measure does against the
+    /// graded run before it. It is worth no points: it keeps the student predicting in
+    /// every run, and the teacher sees how often the direction was right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aposta: Option<Aposta>,
+    /// How sure the student is of the predictions, from 1 (little) to 3 (very). No points:
+    /// a wrong prediction held with certainty is where a misconception lives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confianca: Option<u8>,
+}
+
+/// What the student bets the main measure does in the next run.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Aposta {
+    Melhora,
+    Igual,
+    Piora,
+}
+
+/// What the main measure did from one graded run to the next.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Direcao {
+    Melhorou,
+    Igual,
+    Piorou,
+}
+
+impl Aposta {
+    /// Whether the bet was right.
+    pub fn certa(self, d: Direcao) -> bool {
+        matches!(
+            (self, d),
+            (Aposta::Melhora, Direcao::Melhorou)
+                | (Aposta::Igual, Direcao::Igual)
+                | (Aposta::Piora, Direcao::Piorou)
+        )
+    }
+}
+
+/// The direction of a measure from the replications of one run (`antes`) to those of the
+/// next (`depois`). The two runs use the same random numbers, so the difference is paired:
+/// "the same" is a difference whose interval contains zero, as in the sandbox. Without the
+/// same number of replications (or with one only), the means decide.
+pub fn direcao(antes: &[f64], depois: &[f64], objetivo: Objetivo) -> Direcao {
+    use utsim_model::analysis::{is_significant, paired_difference};
+    let media = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    let delta = if antes.len() == depois.len() && antes.len() >= 2 {
+        let d = paired_difference(depois, antes);
+        if !is_significant(&d) {
+            return Direcao::Igual;
+        }
+        d.mean
+    } else {
+        media(depois) - media(antes)
+    };
+    let melhor = match objetivo {
+        Objetivo::Menor => -delta,
+        Objetivo::Maior => delta,
+    };
+    if melhor > 1e-12 {
+        Direcao::Melhorou
+    } else if melhor < -1e-12 {
+        Direcao::Piorou
+    } else {
+        Direcao::Igual
+    }
+}
+
+/// The main measure of a result: the first with a goal, or else the first. It is the one
+/// of the bets and of the trail of the runs.
+pub fn principal(r: &Resultado) -> Option<&ResultadoMetrica> {
+    r.metricas
+        .iter()
+        .find(|m| m.meta.is_some())
+        .or(r.metricas.first())
 }
 
 fn um() -> u32 {
@@ -158,6 +233,10 @@ pub struct ResultadoMetrica {
     /// `d_k` limited to 0 and 1.
     pub fracao: f64,
     pub peso: f64,
+    /// The value of the attempt in each replication (the mean and the interval of `aluno`
+    /// come from them): two runs are compared by their paired difference.
+    #[serde(default)]
+    pub amostras: Vec<f64>,
 }
 
 /// The result of one prediction.
@@ -169,6 +248,10 @@ pub struct ResultadoPrevisao {
     pub esperado: String,
     /// The right option (choices) or value (numbers).
     pub esperado_numero: f64,
+    /// Half the width of the band of accepted answers around `esperado_numero` (0 for a
+    /// choice): the ruler of the result draws it.
+    #[serde(default)]
+    pub faixa: f64,
 }
 
 /// The whole grade of an attempt.
@@ -343,7 +426,8 @@ pub fn corrigir(
     let (mut soma, mut soma_bruta, mut soma_pesos) = (0.0, 0.0, 0.0);
     for m in &missao.metricas {
         let base = Intervalo::de(&valor_metrica(missao, m, &sim.base)?);
-        let aluno = Intervalo::de(&valor_metrica(missao, m, &sim.aluno)?);
+        let amostras = valor_metrica(missao, m, &sim.aluno)?;
+        let aluno = Intervalo::de(&amostras);
         let referencia = Intervalo::de(&valor_metrica(missao, m, &sim.referencia)?);
         let tol = m.tolerancia.faixa(m.meta.unwrap_or(referencia.media));
         let (d, bruta) = fracao(m.objetivo, aluno.media, base.media, referencia.media, tol);
@@ -363,6 +447,7 @@ pub fn corrigir(
             referencia,
             fracao: d,
             peso: m.peso,
+            amostras,
         });
     }
     let previsoes = corrigir_previsoes(missao, &sim.base, Some(&sim.modelo), tentativa)?;
@@ -508,6 +593,7 @@ pub fn corrigir_previsoes(
                     certa: resposta == Some(&RespostaPrevisao::Escolha(i)),
                     esperado: opcoes.get(i).map_or_else(String::new, |o| o.rotulo.clone()),
                     esperado_numero: i as f64,
+                    faixa: 0.0,
                 });
             }
             Previsao::Dados {
@@ -523,10 +609,14 @@ pub fn corrigir_previsoes(
                 })?;
                 let dados = cj.receita(&missao.id, &tentativa.aluno).gerar_com(modelo);
                 let v = questao.resposta(&dados).map_err(ErroMotor::Modelo)?;
+                let faixa = if questao.e_escolha() {
+                    0.0
+                } else {
+                    tolerancia.faixa(v)
+                };
                 let certa = if questao.e_escolha() {
                     resposta == Some(&RespostaPrevisao::Escolha(v as usize))
                 } else {
-                    let faixa = tolerancia.faixa(v);
                     matches!(resposta, Some(RespostaPrevisao::Valor(x)) if (x - v).abs() <= faixa + 1e-12)
                 };
                 let txt = questao.texto(cj, v);
@@ -539,6 +629,7 @@ pub fn corrigir_previsoes(
                         format!("{txt} {unidade}")
                     },
                     esperado_numero: v,
+                    faixa,
                 });
             }
             Previsao::Valor { .. } | Previsao::Calculo { .. } => {
@@ -580,6 +671,7 @@ pub fn corrigir_previsoes(
                         format!("{txt} {unidade}")
                     },
                     esperado_numero: v,
+                    faixa,
                 });
             }
         }

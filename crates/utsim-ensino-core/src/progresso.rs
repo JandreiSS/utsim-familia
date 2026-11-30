@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::nota::{RespostaPrevisao, Resultado};
+use crate::missao::Decisoes;
+use crate::nota::{Aposta, Direcao, RespostaPrevisao, Resultado, Tentativa, direcao, principal};
 use crate::pacote::{PacoteCarregado, Registro};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -23,6 +24,53 @@ pub struct RegistroMissao {
     /// again, also before any graded run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub previsao: BTreeMap<String, RespostaPrevisao>,
+    /// How sure the student was of the confirmed predictions (1 to 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confianca: Option<u8>,
+    /// The graded runs of the mission, in order (the last [`MAX_TRILHA`]): the trail the
+    /// student sees, with the bets on the direction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trilha: Vec<Passo>,
+}
+
+/// The steps of the trail kept per mission.
+pub const MAX_TRILHA: usize = 40;
+
+/// One graded run in the trail of a mission: its decisions and the main measure
+/// ([`principal`]), with the bet made before it and what the measure did.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Passo {
+    pub rodada: u32,
+    pub decisoes: Decisoes,
+    pub nota: f64,
+    pub resolvida: bool,
+    /// The main measure: mean, half the interval and the value in each replication.
+    pub media: f64,
+    pub meia_largura: f64,
+    #[serde(default)]
+    pub amostras: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aposta: Option<Aposta>,
+    /// Against the step before it (`None` in the first, or with other decisions missing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direcao: Option<Direcao>,
+}
+
+impl RegistroMissao {
+    /// The bets on the direction: how many were right, and how many were made.
+    pub fn apostas(&self) -> (u32, u32) {
+        let mut certas = 0;
+        let mut feitas = 0;
+        for p in &self.trilha {
+            if let (Some(a), Some(d)) = (p.aposta, p.direcao) {
+                feitas += 1;
+                if a.certa(d) {
+                    certas += 1;
+                }
+            }
+        }
+        (certas, feitas)
+    }
 }
 
 impl RegistroMissao {
@@ -52,13 +100,43 @@ impl Progresso {
         e.dicas = e.dicas.max(dicas);
     }
 
-    /// Keeps the predictions the student confirmed in `missao`.
+    /// Keeps the predictions the student confirmed in `missao`, and how sure of them.
     pub fn confirmar_previsao(
         &mut self,
         missao: &str,
         previsoes: &BTreeMap<String, RespostaPrevisao>,
+        confianca: Option<u8>,
     ) {
-        self.missoes.entry(missao.to_string()).or_default().previsao = previsoes.clone();
+        let e = self.missoes.entry(missao.to_string()).or_default();
+        e.previsao = previsoes.clone();
+        e.confianca = confianca;
+    }
+
+    /// Adds a graded run to the trail of `missao`: the main measure of `r`, the bet of `t`
+    /// and the direction against the step before. A result without measures (a mission of
+    /// questions only) leaves no step.
+    pub fn registrar_passo(&mut self, missao: &str, t: &Tentativa, r: &Resultado) {
+        let Some(m) = principal(r) else { return };
+        let e = self.missoes.entry(missao.to_string()).or_default();
+        let dir = e
+            .trilha
+            .last()
+            .map(|antes| direcao(&antes.amostras, &m.amostras, m.objetivo));
+        e.trilha.push(Passo {
+            rodada: t.rodada,
+            decisoes: t.decisoes.clone(),
+            nota: r.nota,
+            resolvida: r.resolvida,
+            media: m.aluno.media,
+            meia_largura: m.aluno.meia_largura,
+            amostras: m.amostras.clone(),
+            aposta: t.aposta.filter(|_| dir.is_some()),
+            direcao: dir,
+        });
+        if e.trilha.len() > MAX_TRILHA {
+            let sobra = e.trilha.len() - MAX_TRILHA;
+            e.trilha.drain(..sobra);
+        }
     }
 
     /// The predictions confirmed in `missao`, when there are any.

@@ -15,7 +15,8 @@ use utsim_ensino_core::motor::{
     Cenario, avaliar, modelo_da_tentativa, replay, rodar, simular, valor_metrica,
 };
 use utsim_ensino_core::nota::{
-    Intervalo, RespostaPrevisao, Resultado, Situacao, Tentativa, corrigir, dinheiro, fmt_num,
+    Aposta, Direcao, Intervalo, RespostaPrevisao, Resultado, Situacao, Tentativa, corrigir,
+    dinheiro, fmt_num,
 };
 use utsim_ensino_core::pacote::{MissaoCarregada, PacoteCarregado};
 use utsim_ensino_core::serie::Series;
@@ -309,7 +310,7 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                 m.cena_viva = crate::cena::viva(m.missao(), &t.decisoes, &anim.replay);
                 m.decisoes_rodada = t.decisoes.clone();
                 let mut g = Grafico::new(&Series::de(&anim.replay), antes.as_ref());
-                if let Some(anterior) = &m.grafico {
+                if let Some(anterior) = m.grafico.as_ref().filter(|a| a.tem_base) {
                     g.comparar = anterior.comparar && g.tem_base;
                 }
                 m.grafico = Some(g);
@@ -325,6 +326,12 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                 m.previa.mudou = None;
                 m.decisoes_oficial = Some(rodadas);
                 app.progresso.registrar(&id, &res, t.dicas);
+                // The trail of the graded runs, with the bet of this one (not in an exam,
+                // which shows no result).
+                if m.pacote.pacote.prova.is_none() {
+                    app.progresso.registrar_passo(&id, &t, &res);
+                }
+                m.tentativa.aposta = None;
                 m.resultado = Some(res.clone());
                 m.rolar_resultado = true;
                 let pacote = m.pacote.clone();
@@ -559,6 +566,49 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     // result stays, as before.
     let completas = mc.missao.completar(&m.tentativa.decisoes);
     let do_oficial = !previa || m.decisoes_oficial.as_ref() == Some(&completas);
+    let alvos = mc
+        .cena
+        .as_ref()
+        .and_then(|cc| {
+            utsim_ensino_core::cena::alvos_da_previsao(&mc.missao, |no| {
+                cc.ancoras.nos.contains_key(no)
+            })
+        })
+        .map(|(id, opcoes)| {
+            let rotulos: Vec<String> = mc
+                .missao
+                .previsao
+                .iter()
+                .find_map(|p| match p {
+                    Previsao::Escolha { id: x, opcoes, .. } if *x == id => {
+                        Some(opcoes.iter().map(|o| o.rotulo.clone()).collect())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default();
+            crate::cena::Alvos {
+                escolhida: match m.tentativa.previsoes.get(&id) {
+                    Some(RespostaPrevisao::Escolha(i)) => Some(*i),
+                    _ => None,
+                },
+                // The right one shows with the result (never in an exam).
+                certa: m
+                    .resultado
+                    .as_ref()
+                    .filter(|_| pacote.pacote.prova.is_none())
+                    .and_then(|r| r.previsoes.iter().find(|p| p.id == id))
+                    .map(|p| p.esperado_numero as usize),
+                travada: m.previsao_travada,
+                opcoes: opcoes
+                    .into_iter()
+                    .map(|(i, no)| {
+                        let rotulo = rotulos.get(i).cloned().unwrap_or_default();
+                        (i, no, rotulo)
+                    })
+                    .collect(),
+                id,
+            }
+        });
     let desenho = crate::cena::desenhar(
         ui,
         mc,
@@ -572,11 +622,17 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
                 .dia_de(&completas)
                 .filter(|_| previa && !do_oficial),
             botoes: true,
+            alvos: alvos.as_ref(),
         },
     );
     let curta = desenho.curta;
     for (id, v) in desenho.mudancas {
         m.tentativa.decisoes.insert(id, v);
+    }
+    if let Some((id, i)) = desenho.previsao {
+        m.tentativa
+            .previsoes
+            .insert(id, RespostaPrevisao::Escolha(i));
     }
     if atual && let Some(a) = m.animacao.as_mut() {
         crate::grafico::linha_do_tempo(ui, a);
@@ -637,6 +693,13 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         m.indice + 1 < m.pacote.missoes.len() && app.progresso.liberada(&m.pacote, m.indice + 1)
     });
     let mut seguir: Option<bool> = None;
+    // The trail of the graded runs of this mission (read before the mission is borrowed).
+    let trilha: Vec<utsim_ensino_core::progresso::Passo> = app
+        .missao
+        .as_ref()
+        .and_then(|m| app.progresso.registro(&m.missao().missao.id))
+        .map(|r| r.trilha.clone())
+        .unwrap_or_default();
     let Some(m) = app.missao.as_mut() else {
         app.tela = Tela::Mapa;
         return;
@@ -647,6 +710,14 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     // The predictions the student confirms in this frame, kept in the progress after it.
     let mut confirmar_previsao = false;
     let mut confirmada = None;
+    // The measure of the bets and of the trail: the first with a goal, or the first.
+    let principal = missao
+        .metricas
+        .iter()
+        .find(|x| x.meta.is_some())
+        .or(missao.metricas.first())
+        .filter(|_| missao.modelagem.is_none())
+        .cloned();
     texto::markdown(ui, &mc.texto);
     if !missao.conceitos.is_empty() {
         let nomes: Vec<String> = missao
@@ -890,6 +961,25 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                 }
             });
         }
+        if prova.is_none() {
+            // How sure: no points, locked with the predictions.
+            ui.horizontal_wrapped(|ui| {
+                ui.label(texto::confianca_pergunta())
+                    .on_hover_text(texto::confianca_dica());
+                ui.add_enabled_ui(!travada, |ui| {
+                    for (nivel, rotulo) in [
+                        (1u8, texto::confianca_1()),
+                        (2, texto::confianca_2()),
+                        (3, texto::confianca_3()),
+                    ] {
+                        let marcada = m.tentativa.confianca == Some(nivel);
+                        if ui.selectable_label(marcada, rotulo).clicked() {
+                            m.tentativa.confianca = (!marcada).then_some(nivel);
+                        }
+                    }
+                });
+            });
+        }
         ui.add_space(6.0);
     }
 
@@ -904,7 +994,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                 .clicked()
             {
                 m.previsao_travada = true;
-                confirmada = Some(m.tentativa.previsoes.clone());
+                confirmada = Some((m.tentativa.previsoes.clone(), m.tentativa.confianca));
             }
             ui.label(RichText::new(texto::previa_confirme()).weak());
         });
@@ -1076,6 +1166,29 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     if let Some(b) = &bloqueio {
         ui.colored_label(VERMELHO, texto::f(texto::missao_simular_bloqueado(), &[b]));
     }
+    // The bet on the direction: from the second graded run on, with other decisions than
+    // those of the last one. No points; it keeps the student predicting in every run.
+    if prova.is_none()
+        && let (Some(mt), Some(ultimo)) = (&principal, trilha.last())
+        && missao.completar(&ultimo.decisoes) != missao.completar(&m.tentativa.decisoes)
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(texto::f(texto::aposta_pergunta(), &[&mt.rotulo]))
+                .on_hover_text(texto::aposta_dica());
+            for (a, rotulo) in [
+                (Aposta::Melhora, texto::aposta_melhora()),
+                (Aposta::Igual, texto::aposta_igual()),
+                (Aposta::Piora, texto::aposta_piora()),
+            ] {
+                let marcada = m.tentativa.aposta == Some(a);
+                if ui.selectable_label(marcada, rotulo).clicked() {
+                    m.tentativa.aposta = (!marcada).then_some(a);
+                }
+            }
+        });
+    } else {
+        m.tentativa.aposta = None;
+    }
     ui.horizontal(|ui| {
         let pode = m.trabalho.is_none() && m.previsoes_completas() && bloqueio.is_none();
         if ui
@@ -1131,7 +1244,14 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         if std::mem::take(&mut m.rolar_resultado) {
             ui.scroll_to_cursor(Some(egui::Align::TOP));
         }
-        resultado(ui, &r, missao, prova.is_some());
+        resultado(
+            ui,
+            &r,
+            missao,
+            prova.is_some(),
+            &m.tentativa.previsoes,
+            &trilha,
+        );
         // Solved: the next step right under the grade, not after the animation.
         if prova.is_none() && r.resolvida {
             ui.add_space(4.0);
@@ -1154,6 +1274,16 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                     seguir = Some(false);
                 }
             });
+        }
+    }
+    if prova.is_none()
+        && trilha.len() >= 2
+        && let Some(mt) = &principal
+    {
+        ui.separator();
+        secao(ui, texto::trilha_titulo());
+        if let Some(d) = crate::trilha::mostrar(ui, missao, mt, &trilha) {
+            m.tentativa.decisoes = missao.completar(&d);
         }
     }
     if let (Some(g), Some(a)) = (m.grafico.as_mut(), m.animacao.as_mut()) {
@@ -1220,8 +1350,9 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     {
         ui.colored_label(VERMELHO, e);
     }
-    if let Some(previsoes) = confirmada {
-        app.progresso.confirmar_previsao(&missao.id, &previsoes);
+    if let Some((previsoes, confianca)) = confirmada {
+        app.progresso
+            .confirmar_previsao(&missao.id, &previsoes, confianca);
         let id_pacote = app
             .missao
             .as_ref()
@@ -1241,7 +1372,14 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     }
 }
 
-fn resultado(ui: &mut Ui, r: &Resultado, missao: &utsim_ensino_core::missao::Missao, prova: bool) {
+fn resultado(
+    ui: &mut Ui,
+    r: &Resultado,
+    missao: &utsim_ensino_core::missao::Missao,
+    prova: bool,
+    previsoes: &BTreeMap<String, RespostaPrevisao>,
+    trilha: &[utsim_ensino_core::progresso::Passo],
+) {
     if prova {
         // No grade in an exam: the indicators only (the goals are in the statement).
         ui.label(RichText::new(texto::missao_resultado_rodada()).strong());
@@ -1303,7 +1441,42 @@ fn resultado(ui: &mut Ui, r: &Resultado, missao: &utsim_ensino_core::missao::Mis
             &fmt_num(r.desconto_rodadas, 0),
         ],
     ));
-    resto_do_resultado(ui, r, missao);
+    // The bet of this run, and the count of the bets of the mission.
+    if let Some(passo) = trilha.last()
+        && let (Some(a), Some(d)) = (passo.aposta, passo.direcao)
+    {
+        let aposta = match a {
+            Aposta::Melhora => texto::aposta_melhora(),
+            Aposta::Igual => texto::aposta_igual(),
+            Aposta::Piora => texto::aposta_piora(),
+        };
+        let direcao = match d {
+            Direcao::Melhorou => texto::direcao_melhorou(),
+            Direcao::Igual => texto::direcao_igual(),
+            Direcao::Piorou => texto::direcao_piorou(),
+        };
+        if a.certa(d) {
+            ui.colored_label(
+                VERDE,
+                texto::f(texto::aposta_resultado_certa(), &[&aposta, &direcao]),
+            );
+        } else {
+            ui.colored_label(
+                VERMELHO,
+                texto::f(texto::aposta_resultado_errada(), &[&aposta, &direcao]),
+            );
+        }
+    }
+    let (certas, feitas) = trilha
+        .iter()
+        .fold((0, 0), |(c, f), p| match (p.aposta, p.direcao) {
+            (Some(a), Some(d)) => (c + u32::from(a.certa(d)), f + 1),
+            _ => (c, f),
+        });
+    if feitas >= 2 {
+        ui.label(texto::f(texto::aposta_placar(), &[&certas, &feitas]));
+    }
+    resto_do_resultado(ui, r, missao, previsoes);
 }
 
 /// The indicators of a run, with the situation against the goal when `situacao`.
@@ -1348,7 +1521,12 @@ fn tabela_metricas(ui: &mut Ui, r: &Resultado, situacao: bool) {
     }
 }
 
-fn resto_do_resultado(ui: &mut Ui, r: &Resultado, missao: &utsim_ensino_core::missao::Missao) {
+fn resto_do_resultado(
+    ui: &mut Ui,
+    r: &Resultado,
+    missao: &utsim_ensino_core::missao::Missao,
+    previsoes: &BTreeMap<String, RespostaPrevisao>,
+) {
     for (p, q) in r.previsoes.iter().zip(&missao.previsao) {
         if p.certa {
             ui.colored_label(
@@ -1366,6 +1544,16 @@ fn resto_do_resultado(ui: &mut Ui, r: &Resultado, missao: &utsim_ensino_core::mi
                     &[&q.pergunta(), &p.esperado],
                 ),
             );
+        }
+        // A number: the answer beside the right value and the band of accepted answers.
+        if let Some(RespostaPrevisao::Valor(x)) = previsoes.get(q.id()) {
+            let unidade = match q {
+                Previsao::Valor { unidade, .. }
+                | Previsao::Calculo { unidade, .. }
+                | Previsao::Dados { unidade, .. } => unidade.as_str(),
+                Previsao::Escolha { .. } => "",
+            };
+            crate::trilha::regua(ui, Some(*x), p.esperado_numero, p.faixa, unidade);
         }
     }
     if !missao.justificativa.is_empty() {

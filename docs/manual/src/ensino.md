@@ -144,6 +144,16 @@ As peças da animação são os quadrados na cor do app. As caixas e os produtos
 
 A amostra não aparece numa prova, numa missão que conta as rodadas (ali a lição é planejar o experimento), numa missão de modelagem nem numa só de dados. O professor pode desligá-la no pacote (`interacao: (previa: false)` no `pacote.ron`) ou numa missão (`previa: Some(false)`), por exemplo para comparar duas turmas.
 
+**Prever em toda rodada.** A previsão não acaba na primeira rodada:
+
+- **Na cena.** Quando a pergunta é sobre um objeto do desenho ("qual estação é o gargalo?"), cada opção ganha um anel no piso. Clique na máquina para responder. A lista de opções continua valendo. Depois do resultado, o anel verde mostra a resposta, ao lado da sua.
+- **Quão seguro.** Junto das previsões, diga se está pouco, mais ou menos ou muito seguro. Não vale ponto. Trava com a previsão.
+- **A régua.** Numa previsão de número, o resultado mostra a sua resposta numa régua, ao lado do valor certo e da faixa de respostas aceitas.
+- **A aposta.** A partir da segunda rodada, com decisões diferentes das da última, a tela pergunta antes de simular se a medida principal vai melhorar, ficar igual ou piorar. Também não vale ponto. Depois da rodada, o resultado diz se a aposta estava certa, e a contagem "você acertou a direção em 3 de 4 apostas" aparece a partir da segunda. "Ficar igual" é uma diferença que não se distingue do acaso: as duas rodadas usam os mesmos números aleatórios, e a conta é a da diferença pareada, como na caixa de areia.
+- **Suas rodadas.** A partir da segunda rodada, um gráfico pequeno mostra um ponto por rodada, com o intervalo e a linha da meta. O ponto verde é uma rodada resolvida. Com o cursor sobre um ponto aparecem as decisões dele, e um clique as traz de volta.
+
+A medida principal é a primeira que tem meta. A aposta, a confiança e as rodadas não aparecem numa prova. O professor vê, na matriz da turma, com o cursor sobre a nota: quantas apostas de direção o aluno acertou, e se a previsão da primeira rodada estava certa e com que certeza. Uma previsão errada com muita certeza é um bom começo de conversa.
+
 **A fila no tempo.** Sob o resultado, um gráfico mostra a mesma replicação ao longo do tempo: quantas peças esperavam em cada fila e quantas estavam no sistema (em espera e em trabalho). Ele acompanha a animação. A parte já mostrada fica forte, o resto fica apagado, e uma linha vertical marca o instante. Clique ou arraste sobre o gráfico para levar a animação, e a cena, a outro instante. Com o cursor parado sobre ele, aparecem os números de todas as séries naquele instante.
 
 Com "Comparar com o estado inicial" marcado, o estado inicial fica ao lado da sua tentativa, na mesma escala. Na missão 1.1, por exemplo, a fila da furação sobe sem parar no estado inicial e fica rente ao chão depois da segunda máquina. A comparação só aparece quando as decisões da rodada são diferentes das iniciais. A tabela sob o gráfico dá a média no tempo e o máximo de cada série, antes e depois. Num modelo com mais de quatro filas, o gráfico mostra as quatro maiores.

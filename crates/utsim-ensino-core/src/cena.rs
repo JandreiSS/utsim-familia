@@ -231,6 +231,34 @@ fn e_pessoa(o: &utsim_model::ObjectDef) -> bool {
     )
 }
 
+/// The objects of the scene the student may click to answer a prediction: the first
+/// question of choice whose every option is about one object that `tem_ancora` (the value
+/// of the option reads `<objeto>.<medida>`), as "which station is the bottleneck?". Gives
+/// the id of the prediction and, per option, its index and its object. `None` in a layout,
+/// where the machines change place.
+pub fn alvos_da_previsao(
+    missao: &Missao,
+    tem_ancora: impl Fn(&str) -> bool,
+) -> Option<(String, Vec<(usize, String)>)> {
+    if missao.arranjo.is_some() {
+        return None;
+    }
+    missao.previsao.iter().find_map(|p| {
+        let crate::missao::Previsao::Escolha { id, opcoes, .. } = p else {
+            return None;
+        };
+        let alvos: Vec<(usize, String)> = opcoes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| {
+                let objeto = o.valor.first()?.chave.split_once('.')?.0;
+                tem_ancora(objeto).then(|| (i, objeto.to_string()))
+            })
+            .collect();
+        (alvos.len() == opcoes.len() && alvos.len() >= 2).then(|| (id.clone(), alvos))
+    })
+}
+
 /// The anchor of cell `c` of a layout grid.
 pub fn ancora_celula(c: u32) -> String {
     format!("celula{c}")

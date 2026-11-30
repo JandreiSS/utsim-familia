@@ -18,6 +18,7 @@ pub mod missao;
 pub mod pecas;
 pub mod previa;
 pub mod texto;
+pub mod trilha;
 pub mod turma;
 pub mod vista2d;
 
@@ -333,6 +334,7 @@ impl App {
                 let anterior = r.tentativa;
                 estado.tentativa.decisoes = p.missoes[i].missao.completar(&anterior.decisoes);
                 estado.tentativa.previsoes = anterior.previsoes;
+                estado.tentativa.confianca = anterior.confianca;
                 estado.tentativa.dicas = anterior.dicas;
                 if anterior.justificativas.len() == estado.tentativa.justificativas.len() {
                     estado.tentativa.justificativas = anterior.justificativas;
@@ -341,6 +343,7 @@ impl App {
                 // No graded run yet, but the predictions were confirmed to see the factory
                 // run: they come back locked.
                 estado.tentativa.previsoes = confirmada.clone();
+                estado.tentativa.confianca = self.progresso.registro(id).and_then(|r| r.confianca);
                 estado.previsao_travada = true;
                 estado.previsao_travada = true;
             } else {

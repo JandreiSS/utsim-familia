@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::missao::Missao;
-use crate::nota::{Resultado, Tentativa, fmt_num};
+use crate::nota::{Resultado, Tentativa, direcao, fmt_num, principal};
 use crate::pacote::Registro;
 
 /// Class format read by this version.
@@ -175,6 +175,18 @@ pub struct Celula {
     pub tentativas: u32,
     pub dicas: u8,
     pub resolvida: bool,
+    /// The bets on the direction of the main measure, from one graded run to the next:
+    /// how many were right, and how many were made.
+    #[serde(default)]
+    pub apostas_certas: u32,
+    #[serde(default)]
+    pub apostas: u32,
+    /// How sure the student was of the predictions in the first run (1 to 3), and whether
+    /// every prediction was right: a wrong one held with certainty deserves a talk.
+    #[serde(default)]
+    pub confianca: Option<u8>,
+    #[serde(default)]
+    pub previsao_certa: Option<bool>,
 }
 
 impl Celula {
@@ -189,12 +201,32 @@ impl Celula {
             Registro::Melhor => melhor,
             Registro::Ultima => ultimo,
         };
+        // The bets on the direction, from each graded run to the next.
+        let (mut apostas, mut apostas_certas) = (0, 0);
+        for par in resultados.windows(2) {
+            let (Some(antes), Some(depois), Some(aposta)) =
+                (principal(&par[0].1), principal(&par[1].1), par[1].0.aposta)
+            else {
+                continue;
+            };
+            apostas += 1;
+            if aposta.certa(direcao(&antes.amostras, &depois.amostras, depois.objetivo)) {
+                apostas_certas += 1;
+            }
+        }
+        // The predictions lock in the first run: its confidence and its answers.
+        let primeiro = &resultados[0];
         Some(Celula {
             nota: conta.1.nota,
             estrelas: conta.1.estrelas,
             tentativas: resultados.len() as u32,
             dicas: resultados.iter().map(|r| r.0.dicas).max().unwrap_or(0),
             resolvida: resultados.iter().any(|r| r.1.resolvida),
+            apostas_certas,
+            apostas,
+            confianca: primeiro.0.confianca,
+            previsao_certa: (!primeiro.1.previsoes.is_empty())
+                .then(|| primeiro.1.previsoes.iter().all(|p| p.certa)),
         })
     }
 }

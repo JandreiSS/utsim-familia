@@ -787,10 +787,38 @@ pub fn tela_professor(app: &mut App, ui: &mut Ui) {
                                 fmt_num(x.nota, 0),
                                 "★".repeat(x.estrelas as usize)
                             ))
-                            .on_hover_text(texto::f(
-                                texto::turma_celula_dica(),
-                                &[&x.tentativas, &x.dicas],
-                            )),
+                            .on_hover_text({
+                                let mut dica = texto::f(
+                                    texto::turma_celula_dica(),
+                                    &[&x.tentativas, &x.dicas],
+                                );
+                                // The bets on the direction and the confidence of the
+                                // predictions (no points; for the talk with the student).
+                                if x.apostas > 0 {
+                                    dica.push('\n');
+                                    dica.push_str(&texto::f(
+                                        texto::turma_celula_apostas(),
+                                        &[&x.apostas_certas, &x.apostas],
+                                    ));
+                                }
+                                if let (Some(n), Some(certa)) = (x.confianca, x.previsao_certa) {
+                                    let nivel = match n {
+                                        1 => texto::confianca_nivel_1(),
+                                        2 => texto::confianca_nivel_2(),
+                                        _ => texto::confianca_nivel_3(),
+                                    };
+                                    dica.push('\n');
+                                    dica.push_str(&texto::f(
+                                        if certa {
+                                            texto::turma_celula_previsao_certa()
+                                        } else {
+                                            texto::turma_celula_previsao_errada()
+                                        },
+                                        &[&nivel],
+                                    ));
+                                }
+                                dica
+                            }),
                         None => ui.label("-"),
                     };
                 }

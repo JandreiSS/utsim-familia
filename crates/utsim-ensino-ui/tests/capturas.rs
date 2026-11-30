@@ -175,6 +175,82 @@ fn tela_da_amostra_ao_vivo() {
     assert_eq!(app.missao.as_ref().unwrap().previa.dias.len(), 5);
 }
 
+/// Predict, observe, explain (ED4): the answer of a prediction on the scene, the bet, the
+/// trail of the runs and the ruler of a numeric prediction.
+#[test]
+fn telas_da_previsao_e_da_trilha() {
+    use utsim_ensino_core::nota::Aposta;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Lima", "2027001", "ana");
+    app.abrir_missao(0);
+    let mut cap = Captura::new(Context::default(), vec2(1366.0, 768.0));
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.tentativa.confianca = Some(2);
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "e0_previsao_na_cena");
+    assert!(distintas(&img) > 10);
+    // Three graded runs: the initial state, the wrong purchase, the right one.
+    for (decisoes, aposta) in [
+        (vec![], None),
+        (vec![("pintura", 2.0)], Some(Aposta::Melhora)),
+        (
+            vec![("pintura", 1.0), ("furacao", 2.0)],
+            Some(Aposta::Melhora),
+        ),
+    ] {
+        let m = app.missao.as_mut().unwrap();
+        for (k, v) in decisoes {
+            m.tentativa.decisoes.insert(k.into(), v);
+        }
+        m.tentativa.aposta = aposta;
+        m.tentativa.justificativas = vec![Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+        cap.imagem(4, |ui| app.draw(ui));
+    }
+    cap.size = vec2(1180.0, 2300.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "e1_aposta_e_trilha");
+    // Other decisions: the bet is offered before the run.
+    app.missao
+        .as_mut()
+        .unwrap()
+        .tentativa
+        .decisoes
+        .insert("corte".into(), 2.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "e2_aposta_antes_de_simular");
+    assert_eq!(
+        app.progresso
+            .registro("ato1/furadeira")
+            .unwrap()
+            .trilha
+            .len(),
+        3
+    );
+
+    // A numeric prediction: the ruler of the result.
+    let p = app.pacote.clone().unwrap();
+    let i = p.indice("ato1/little").unwrap();
+    app.abrir_missao(i);
+    {
+        let m = app.missao.as_mut().unwrap();
+        let id = m.missao().missao.previsao[0].id().to_string();
+        m.tentativa
+            .previsoes
+            .insert(id, RespostaPrevisao::Valor(9.0));
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    salvar(&img, "e3_regua_da_previsao");
+    assert!(app.missao.as_ref().unwrap().resultado.is_some());
+}
+
 #[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();

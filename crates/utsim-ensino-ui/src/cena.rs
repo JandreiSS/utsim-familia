@@ -104,6 +104,22 @@ pub struct Palco<'a> {
     pub dia: Option<(u32, &'a [Option<f64>])>,
     /// The cards of the levers have the minus and the plus.
     pub botoes: bool,
+    /// The objects the student may click to answer a prediction.
+    pub alvos: Option<&'a Alvos>,
+}
+
+/// A prediction answered on the scene (`utsim_ensino_core::cena::alvos_da_previsao`).
+pub struct Alvos {
+    /// The id of the prediction.
+    pub id: String,
+    /// Per option: its index, the anchor of its object and its label.
+    pub opcoes: Vec<(usize, String, String)>,
+    /// The option the student picked.
+    pub escolhida: Option<usize>,
+    /// The right option, once a result says it.
+    pub certa: Option<usize>,
+    /// The predictions are locked: nothing to click.
+    pub travada: bool,
 }
 
 /// What came out of drawing the scene.
@@ -114,6 +130,8 @@ pub struct Desenho {
     pub curta: bool,
     /// The levers the student moved on the scene in this frame: the id and the new value.
     pub mudancas: Vec<(String, f64)>,
+    /// The option of a prediction the student clicked on the scene: its id and the index.
+    pub previsao: Option<(String, usize)>,
 }
 
 /// How long a card glows after its content changes, and a number takes to reach its new
@@ -612,6 +630,7 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) 
         altura,
         dia,
         botoes,
+        alvos,
     } = *palco;
     let Some(cc) = &mc.cena else {
         return saida;
@@ -809,12 +828,77 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) 
             recorte.image(t.id(), rect, uv, Color32::WHITE);
         }
     }
+    let ponto = |no: &str| {
+        a.nos
+            .get(no)
+            .map(|p| r.min + desloca + vec2(p[0] as f32 * s, p[1] as f32 * s))
+    };
+    // The prediction answered on the scene: a ring on the floor of each object of the
+    // question, and a click on the object picks it.
+    if let Some(al) = alvos {
+        let ambar = Color32::from_rgb(214, 158, 46);
+        let mut ocupados: Vec<Rect> = lugares.iter().map(|c| c.translate(desloca)).collect();
+        for (i, no, rotulo) in &al.opcoes {
+            let Some(alto) = ponto(no) else { continue };
+            let pe = ponto(&format!("{no}@pe")).unwrap_or(alto);
+            let raio = vec2(96.0 * s, 28.0 * s);
+            let area = Rect::from_min_max(
+                pos2(pe.x - raio.x, alto.y.min(pe.y - raio.y)),
+                pos2(pe.x + raio.x, pe.y + raio.y),
+            );
+            let resp = ui.interact(
+                area,
+                Id::new(("previsao", &missao.id, &al.id, i)),
+                if al.travada {
+                    Sense::hover()
+                } else {
+                    Sense::click()
+                },
+            );
+            let (escolhida, certa) = (al.escolhida == Some(*i), al.certa == Some(*i));
+            let sobre = resp.hovered() && !al.travada;
+            if !al.travada || escolhida || certa {
+                let cor = if certa { OK } else { ambar };
+                if escolhida || certa || sobre {
+                    painter.add(egui::epaint::EllipseShape::filled(
+                        pe,
+                        raio,
+                        cor.gamma_multiply(0.22),
+                    ));
+                }
+                painter.add(egui::epaint::EllipseShape::stroke(
+                    pe,
+                    raio,
+                    Stroke::new(
+                        if escolhida || certa || sobre {
+                            3.0
+                        } else {
+                            1.5
+                        },
+                        cor,
+                    ),
+                ));
+            }
+            let abaixo = pe + vec2(0.0, raio.y + 11.0);
+            let marca = match (escolhida, certa) {
+                (true, true) => Some((texto::cena_previsao_certa(), OK)),
+                (false, true) => Some((texto::cena_previsao_resposta(), OK)),
+                (true, false) => Some((texto::cena_previsao_sua(), ambar)),
+                (false, false) => None,
+            };
+            if let Some((t, cor)) = marca {
+                etiqueta(&painter, abaixo, t, cor, None, 0.0, &mut ocupados);
+            }
+            if !al.travada {
+                if resp.clicked() {
+                    saida.previsao = Some((al.id.clone(), *i));
+                }
+                resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(rotulo);
+            }
+        }
+    }
     if let Some(anim) = viva {
-        let ponto = |no: &str| {
-            a.nos
-                .get(no)
-                .map(|p| r.min + desloca + vec2(p[0] as f32 * s, p[1] as f32 * s))
-        };
         let cartoes: Vec<Rect> = lugares.iter().map(|c| c.translate(desloca)).collect();
         saida.curta = pintar_viva(
             &painter.with_clip_rect(r.translate(desloca).expand(24.0)),

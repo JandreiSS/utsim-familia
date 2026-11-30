@@ -532,8 +532,29 @@ Terceira fase do Ensino dinâmico (2026-11-30): decidir na cena e ver a fábrica
   duas últimas peças de cada caminho são desenhadas em movimento.
 - **A nota não muda.** A amostra não grava tentativa nem diário, e o golden da campanha é o mesmo.
 
-As fases seguintes do Ensino dinâmico: ED4, previsão e confronto em toda rodada. ED5, dicas que
-apontam para o objeto. ED6, medalhas e domínio dos conceitos.
+### 5.3.4 Prever, observar, explicar (ED4, feita)
+
+Quarta fase do Ensino dinâmico (2026-11-30): a previsão em toda rodada, com o confronto à vista.
+
+- **Previsão na cena.** `cena::alvos_da_previsao` (núcleo) acha a primeira pergunta de escolha em
+  que cada opção lê `<objeto>.<medida>` de um objeto com âncora. A cena desenha um anel no piso
+  de cada um (`Palco::alvos`), e o clique volta em `Desenho::previsao`. Num arranjo não há alvos.
+- **Confiança e aposta.** `Tentativa` ganhou `confianca` (1 a 3) e `aposta` (`Aposta`), opcionais e
+  fora do arquivo quando vazias: uma tentativa antiga do diário lê e confere como antes. Nenhuma
+  das duas entra na nota.
+- **Direção.** `nota::direcao(antes, depois, objetivo)` compara as replicações de duas rodadas
+  pela diferença pareada (as rodadas usam os mesmos números aleatórios). `Igual` é a diferença
+  cujo intervalo contém zero. `ResultadoMetrica::amostras` guarda o valor por replicação.
+- **Trilha.** `Progresso::registrar_passo` guarda, por missão, as últimas 40 rodadas de nota: as
+  decisões, a medida principal (`nota::principal`: a primeira com meta) com as amostras, a
+  aposta e a direção contra o passo anterior. `utsim-ensino-ui/src/trilha.rs` desenha a trilha e
+  a régua da previsão numérica (`ResultadoPrevisao::faixa` é a meia largura da faixa aceita).
+- **Professor.** `turma::Celula` ganhou `apostas`, `apostas_certas`, `confianca` e
+  `previsao_certa`, calculados dos resultados corrigidos em ordem. Aparecem na dica da célula.
+- **Prova.** Sem confiança, aposta nem trilha, e a resposta certa não aparece na cena.
+
+As fases seguintes do Ensino dinâmico: ED5, dicas que apontam para o objeto. ED6, medalhas e domínio
+dos conceitos.
 
 ### 5.4 Modo 3D (híbrido)
 

@@ -196,7 +196,7 @@ fn aplicar(m: &mut EstadoMissao, mc: &MissaoCarregada, d: Decisoes, k: u32, p: D
     m.cena_viva = crate::cena::viva(mc, &m.tentativa.decisoes, &anim.replay);
     m.decisoes_rodada = m.tentativa.decisoes.clone();
     let mut g = Grafico::new(&Series::de(&anim.replay), p.antes.as_ref());
-    if let Some(antes) = &m.grafico {
+    if let Some(antes) = m.grafico.as_ref().filter(|a| a.tem_base) {
         g.comparar = antes.comparar && g.tem_base;
     }
     m.grafico = Some(g);

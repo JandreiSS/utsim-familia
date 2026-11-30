@@ -406,12 +406,93 @@ fn amostra_ao_vivo_um_dia_de_fabrica() {
         std::collections::BTreeMap::from([("gargalo".to_string(), RespostaPrevisao::Escolha(2))]);
     outro
         .progresso
-        .confirmar_previsao("ato1/furadeira", &previsoes);
+        .confirmar_previsao("ato1/furadeira", &previsoes, Some(1));
     outro.abrir_missao(0);
     let m = outro.missao.as_ref().unwrap();
     assert!(m.previsao_travada && m.rodadas == 0);
     assert_eq!(m.tentativa.previsoes, previsoes);
+    assert_eq!(m.tentativa.confianca, Some(1));
     frames(&mut outro, &ctx, 2);
+}
+
+/// Predict, observe, explain in every run (ED4): the confidence and the bet go with the
+/// attempt to the signed journal, the trail keeps each graded run with its direction, and
+/// the screen draws the trail, the bet and the answer on the scene.
+#[test]
+fn aposta_confianca_e_trilha() {
+    use utsim_ensino_core::nota::{Aposta, Direcao};
+    use utsim_ensino_store::diario::LerRegistro;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    app.abrir_missao(0);
+    frames(&mut app, &ctx, 2);
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(0));
+        m.tentativa.confianca = Some(3);
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 4);
+    assert_eq!(
+        app.progresso
+            .registro("ato1/furadeira")
+            .unwrap()
+            .trilha
+            .len(),
+        1
+    );
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa.decisoes.insert("furacao".into(), 2.0);
+        m.tentativa.aposta = Some(Aposta::Melhora);
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 4);
+    let reg = app.progresso.registro("ato1/furadeira").unwrap().clone();
+    assert_eq!(reg.trilha.len(), 2);
+    assert_eq!(reg.trilha[1].aposta, Some(Aposta::Melhora));
+    assert_eq!(reg.trilha[1].direcao, Some(Direcao::Melhorou));
+    assert_eq!(reg.apostas(), (1, 1));
+    assert_eq!(reg.tentativas, 2);
+    // The bet is of one run: the next starts without it.
+    assert_eq!(app.missao.as_ref().unwrap().tentativa.aposta, None);
+    // The journal carries both, signed with the attempt.
+    let diario = Perfil::em(dir.path()).diario();
+    assert_eq!(diario.len(), 2);
+    let t = &diario[1].registro().unwrap().tentativa;
+    assert_eq!((t.aposta, t.confianca), (Some(Aposta::Melhora), Some(3)));
+    // The trail is on disk, and comes back with the mission.
+    let gravado = Perfil::em(dir.path()).progresso("campanha");
+    assert_eq!(
+        gravado.registro("ato1/furadeira").unwrap().trilha,
+        reg.trilha
+    );
+    app.abrir_missao(0);
+    assert_eq!(app.missao.as_ref().unwrap().tentativa.confianca, Some(3));
+    // Other decisions than the last run: the bet is offered, and the screen draws it.
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa.decisoes.insert("furacao".into(), 1.0);
+        m.tentativa.aposta = Some(Aposta::Piora);
+    }
+    frames(&mut app, &ctx, 3);
+    assert_eq!(
+        app.missao.as_ref().unwrap().tentativa.aposta,
+        Some(Aposta::Piora)
+    );
+    // Back to the decisions of the last run: nothing to bet on.
+    app.missao
+        .as_mut()
+        .unwrap()
+        .tentativa
+        .decisoes
+        .insert("furacao".into(), 2.0);
+    frames(&mut app, &ctx, 3);
+    assert_eq!(app.missao.as_ref().unwrap().tentativa.aposta, None);
 }
 
 #[test]
