@@ -154,6 +154,16 @@ A amostra não aparece numa prova, numa missão que conta as rodadas (ali a liç
 
 A medida principal é a primeira que tem meta. A aposta, a confiança e as rodadas não aparecem numa prova. O professor vê, na matriz da turma, com o cursor sobre a nota: quantas apostas de direção o aluno acertou, e se a previsão da primeira rodada estava certa e com que certeza. Uma previsão errada com muita certeza é um bom começo de conversa.
 
+**A lista da missão.** No alto da missão, ao lado do orçamento, quatro marcas dizem o que já foi feito: a previsão respondida, o custo dentro do orçamento, a meta atingida e a justificativa respondida. A marca fica verde quando o item está feito, vermelha quando não foi cumprido (orçamento estourado, meta não atingida na rodada dessas decisões) e vazia enquanto espera. Só aparecem os itens que a missão tem.
+
+**Dicas que apontam.** A dica de nível 2 não só diz o que olhar: ela acende, na cena, um anel pulsante nos objetos em questão, com a etiqueta "olhe a ocupação" ou "olhe a fila". O alvo vem das alavancas da missão: se elas compram máquinas, é a ocupação dessas máquinas, e se dimensionam uma fila, é essa fila. A caixa "Mostrar na cena", sob a dica, apaga o anel.
+
+Em "O que aconteceu", cada frase sobre um objeto do desenho tem o botão "ver na cena". Ele acende o objeto por alguns segundos e leva a animação ao instante em que a fila que o alimenta está mais comprida, parada ali para você olhar.
+
+Numa missão de modelagem, a estrutura do modelo é conferida na hora em que o arquivo é lido, antes de qualquer rodada: cada critério de estrutura (tem uma inspeção com retrabalho, tem tantas máquinas) aparece como atendido ou em falta, com o que foi encontrado. Os critérios de medida continuam dependendo da simulação.
+
+Nada disso aparece numa prova. O professor desliga as dicas na cena com `interacao: (dicas_na_cena: false)` no `pacote.ron`, e a confiança e as apostas com `apostas: false`.
+
 **A fila no tempo.** Sob o resultado, um gráfico mostra a mesma replicação ao longo do tempo: quantas peças esperavam em cada fila e quantas estavam no sistema (em espera e em trabalho). Ele acompanha a animação. A parte já mostrada fica forte, o resto fica apagado, e uma linha vertical marca o instante. Clique ou arraste sobre o gráfico para levar a animação, e a cena, a outro instante. Com o cursor parado sobre ele, aparecem os números de todas as séries naquele instante.
 
 Com "Comparar com o estado inicial" marcado, o estado inicial fica ao lado da sua tentativa, na mesma escala. Na missão 1.1, por exemplo, a fila da furação sobe sem parar no estado inicial e fica rente ao chão depois da segunda máquina. A comparação só aparece quando as decisões da rodada são diferentes das iniciais. A tabela sob o gráfico dá a média no tempo e o máximo de cada série, antes e depois. Num modelo com mais de quatro filas, o gráfico mostra as quatro maiores.

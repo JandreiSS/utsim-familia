@@ -174,6 +174,7 @@ pub fn rascunho(
         dados: Vec::new(),
         analisar_em: Vec::new(),
         previa: None,
+        dica_aponta: None,
         cena: None,
     }
 }

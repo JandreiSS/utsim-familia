@@ -35,11 +35,22 @@ pub struct Interacao {
     /// The live sample: one day of factory as the levers move ([`Missao::tem_previa`]).
     #[serde(default = "sim")]
     pub previa: bool,
+    /// The confidence in the predictions and the bet on the direction of each run.
+    #[serde(default = "sim")]
+    pub apostas: bool,
+    /// The second hint points at its indicator on the scene, and the automatic hints of a
+    /// result can be shown on the object they talk about.
+    #[serde(default = "sim")]
+    pub dicas_na_cena: bool,
 }
 
 impl Default for Interacao {
     fn default() -> Self {
-        Interacao { previa: true }
+        Interacao {
+            previa: true,
+            apostas: true,
+            dicas_na_cena: true,
+        }
     }
 }
 
@@ -164,6 +175,57 @@ pub struct MissaoCarregada {
     pub ato: u32,
     /// The reference model of a modelling mission.
     pub gabarito: Option<Model>,
+}
+
+impl MissaoCarregada {
+    /// What the second hint points at on the scene: what the mission says in
+    /// `dica_aponta` or, when it says nothing, what its levers move. Levers that buy
+    /// machines point at the busy time of those machines; levers that size a queue point
+    /// at that queue. `None` without a second hint, or without such levers.
+    pub fn alvo_da_dica(&self) -> Option<crate::missao::AlvoDica> {
+        use crate::missao::{Alavanca, AlvoDica, Indicador};
+        use utsim_model::ObjectKind;
+        if self.missao.dicas.len() < 2 {
+            return None;
+        }
+        if let Some(a) = &self.missao.dica_aponta {
+            return Some(a.clone());
+        }
+        let (mut maquinas, mut filas) = (Vec::new(), Vec::new());
+        for a in &self.missao.alavancas {
+            let chave = match a {
+                Alavanca::Quantidade { chave, .. } | Alavanca::Valor { chave, .. } => chave,
+                Alavanca::Escolha { .. } => continue,
+            };
+            let Some(nome) = chave.strip_suffix(".capacity") else {
+                continue;
+            };
+            match self
+                .modelo
+                .objects
+                .iter()
+                .find(|o| o.name == nome)
+                .map(|o| &o.kind)
+            {
+                Some(ObjectKind::Queue { .. }) => filas.push(nome.to_string()),
+                Some(_) => maquinas.push(nome.to_string()),
+                None => {}
+            }
+        }
+        if !maquinas.is_empty() {
+            Some(AlvoDica {
+                indicador: Indicador::Ocupacao,
+                objetos: maquinas,
+            })
+        } else if !filas.is_empty() {
+            Some(AlvoDica {
+                indicador: Indicador::Fila,
+                objetos: filas,
+            })
+        } else {
+            None
+        }
+    }
 }
 
 /// The scene of a mission with its picture (PNG) and anchors, read from the package.

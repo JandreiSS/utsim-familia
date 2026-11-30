@@ -72,6 +72,10 @@ impl<T: Send + 'static> Trabalho<T> {
     }
 }
 
+/// The criteria of structure of a delivered model (the label, whether it is met and what
+/// was found), or why the file is not a model.
+pub type Estrutura = Result<Vec<(String, bool, String)>, String>;
+
 /// What a run of the attempt brings back: the attempt as it ran, its grade, the recording
 /// of one replication and, when the decisions are not the initial ones, the series of the
 /// same replication in the initial state (the "before" of the chart).
@@ -103,6 +107,14 @@ pub struct EstadoMissao {
     pub previa: crate::previa::Previa,
     /// The decisions of the graded run whose result is on the screen.
     pub decisoes_oficial: Option<Decisoes>,
+    /// The second hint, once open, points at its indicator on the scene.
+    pub dica_na_cena: bool,
+    /// The object of an automatic hint shown on the scene, and until when (seconds of the
+    /// screen).
+    pub foco: Option<(String, f64)>,
+    /// The structure of the delivered model, checked when its file is read, before any
+    /// run: each criterion, whether it is met and what was found.
+    pub estrutura: Option<Estrutura>,
     /// The replay plays on the picture of the statement (`crate::cena::viva`), not on the
     /// scheme of boxes.
     pub cena_viva: bool,
@@ -148,6 +160,9 @@ impl EstadoMissao {
             grafico: None,
             previa: Default::default(),
             decisoes_oficial: None,
+            dica_na_cena: true,
+            foco: None,
+            estrutura: None,
             cena_viva: false,
             decisoes_rodada: Decisoes::new(),
             erro: None,
@@ -513,6 +528,14 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     let topo = ui.cursor().top();
     let solto = app.palco_solto;
     let (mut voltar, mut trocar) = (false, false);
+    let em_prova = pacote.pacote.prova.is_some();
+    // With the live sample, the result on the screen is the one of the decisions on it (a
+    // graded run of them, or else the day on the scene); without it, the last result
+    // stays, as before.
+    let completas = mc.missao.completar(&m.tentativa.decisoes);
+    let do_oficial = !previa || m.decisoes_oficial.as_ref() == Some(&completas);
+    // The list of the mission goes on the row of the header when the row has room.
+    let lista_na_linha = mc.cena.is_some() && ui.available_width() >= 1000.0;
     ui.horizontal(|ui| {
         voltar = ui.button(texto::missao_campanha()).clicked();
         ui.label(
@@ -546,6 +569,10 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
             ui.colored_label(cor, format!("{} / {}", dinheiro(custo), dinheiro(orc)))
                 .on_hover_text(frase);
         }
+        if lista_na_linha {
+            ui.add_space(10.0);
+            lista_da_missao(ui, m, &mc.missao, em_prova, do_oficial);
+        }
         // Pinned, the student may let the scene scroll with the page; let go, pin it back.
         if mc.cena.is_some() && (altura.is_some() || solto) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -558,14 +585,30 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
             });
         }
     });
+    if mc.cena.is_some() && !lista_na_linha {
+        ui.horizontal_wrapped(|ui| lista_da_missao(ui, m, &mc.missao, em_prova, do_oficial));
+    }
     // The replay is of the decisions of its run: other decisions, no live scene.
     let viva = m.cena_viva && m.animacao.is_some();
     let atual = viva && m.tentativa.decisoes == m.decisoes_rodada;
-    // With the live sample, the result on the cards is the one of the decisions on the
-    // screen (a graded run of them, or else the day on the scene); without it, the last
-    // result stays, as before.
-    let completas = mc.missao.completar(&m.tentativa.decisoes);
-    let do_oficial = !previa || m.decisoes_oficial.as_ref() == Some(&completas);
+    // What the second hint points at, once the student opened it, and the object of an
+    // automatic hint, for a moment.
+    let agora = ui.input(|i| i.time);
+    if m.foco.as_ref().is_some_and(|f| f.1 < agora) {
+        m.foco = None;
+    }
+    let na_cena = pacote.pacote.interacao.dicas_na_cena && !em_prova;
+    let destaque = (na_cena && m.dica_na_cena && m.tentativa.dicas >= 2)
+        .then(|| alvo_na_cena(mc, &m.tentativa.decisoes))
+        .flatten()
+        .map(|a| crate::cena::Destaque {
+            objetos: a.objetos,
+            no_alto: a.indicador == utsim_ensino_core::missao::Indicador::Ocupacao,
+            rotulo: match a.indicador {
+                utsim_ensino_core::missao::Indicador::Ocupacao => texto::dica_olhe_ocupacao(),
+                utsim_ensino_core::missao::Indicador::Fila => texto::dica_olhe_fila(),
+            },
+        });
     let alvos = mc
         .cena
         .as_ref()
@@ -623,6 +666,8 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
                 .filter(|_| previa && !do_oficial),
             botoes: true,
             alvos: alvos.as_ref(),
+            destaque: destaque.as_ref(),
+            foco: m.foco.as_ref().filter(|_| na_cena).map(|f| f.0.as_str()),
         },
     );
     let curta = desenho.curta;
@@ -667,6 +712,153 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     if voltar {
         app.tela = Tela::Mapa;
     }
+}
+
+/// What the second hint points at, with only the objects that are in the picture of the
+/// mission (the doctors of the other shifts of a clinic are levers too, and are not
+/// drawn). `None` without a scene, or with none of them in it.
+pub fn alvo_na_cena(
+    mc: &MissaoCarregada,
+    d: &Decisoes,
+) -> Option<utsim_ensino_core::missao::AlvoDica> {
+    let cc = mc.cena.as_ref()?;
+    let mut alvo = mc.alvo_da_dica()?;
+    alvo.objetos.retain(|o| {
+        cc.ancoras
+            .nos
+            .contains_key(&utsim_ensino_core::cena::Cena::ancora_de_objeto(
+                &mc.missao, o, d,
+            ))
+    });
+    (!alvo.objetos.is_empty()).then_some(alvo)
+}
+
+/// The list of the mission: what is done and what is missing, in one glance. A mark is
+/// green when the item is done, red when it is not met (over the budget, goal not reached
+/// in the graded run of these decisions) and empty while it waits.
+fn lista_da_missao(
+    ui: &mut Ui,
+    m: &EstadoMissao,
+    missao: &utsim_ensino_core::missao::Missao,
+    prova: bool,
+    oficial: bool,
+) {
+    let mut itens: Vec<(&str, Option<bool>)> = Vec::new();
+    if !missao.previsao.is_empty() {
+        itens.push((
+            texto::missao_previsao(),
+            m.previsoes_completas().then_some(true),
+        ));
+    }
+    if let Some(orc) = missao.orcamento {
+        itens.push((
+            texto::lista_orcamento(),
+            Some(missao.custo(&m.tentativa.decisoes) <= orc + 1e-9),
+        ));
+    }
+    if !prova && missao.metricas.iter().any(|x| x.meta.is_some()) {
+        itens.push((
+            texto::missao_meta(),
+            m.resultado
+                .as_ref()
+                .filter(|_| oficial)
+                .map(|r| r.resolvida),
+        ));
+    }
+    if !missao.justificativa.is_empty() {
+        let feitas = m.tentativa.justificativas.len() >= missao.justificativa.len()
+            && m.tentativa.justificativas.iter().all(Option::is_some);
+        itens.push((texto::missao_justificativa(), feitas.then_some(true)));
+    }
+    for (rotulo, estado) in itens {
+        let (r, p) = ui.allocate_painter(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        let caixa = r.rect.shrink(1.0);
+        let escuro = Color32::from_rgb(24, 28, 34);
+        match estado {
+            Some(true) => {
+                p.rect_filled(caixa, egui::CornerRadius::same(3), VERDE);
+                p.add(egui::Shape::line(
+                    vec![
+                        caixa.left_center() + egui::vec2(2.5, 0.5),
+                        caixa.center_bottom() + egui::vec2(-1.0, -3.0),
+                        caixa.right_top() + egui::vec2(-2.5, 3.0),
+                    ],
+                    egui::Stroke::new(2.0, escuro),
+                ));
+            }
+            Some(false) => {
+                p.rect_filled(caixa, egui::CornerRadius::same(3), VERMELHO);
+                let c = caixa.shrink(3.0);
+                for (a, b) in [
+                    (c.left_top(), c.right_bottom()),
+                    (c.right_top(), c.left_bottom()),
+                ] {
+                    p.line_segment([a, b], egui::Stroke::new(2.0, escuro));
+                }
+            }
+            None => {
+                p.rect_stroke(
+                    caixa,
+                    egui::CornerRadius::same(3),
+                    egui::Stroke::new(1.5, ui.visuals().weak_text_color()),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
+        let cor = if estado == Some(true) {
+            ui.visuals().text_color()
+        } else {
+            ui.visuals().weak_text_color()
+        };
+        ui.label(RichText::new(rotulo).color(cor));
+        ui.add_space(6.0);
+    }
+}
+
+/// Takes the playback to where an automatic hint shows: the instant the queue that feeds
+/// `objeto` is the longest (or, without such a queue, the instant the object itself holds
+/// the most), and stops there.
+pub fn levar_ao_objeto(a: &mut Animacao, objeto: &str) {
+    use utsim_ensino_core::serie::{instante_do_maximo, soma};
+    let base = |n: &str| n.split("__").next().unwrap_or(n).to_string();
+    let alvos: Vec<usize> = (0..a.replay.blocks.len())
+        .filter(|i| base(&a.replay.blocks[*i].name) == objeto)
+        .collect();
+    let filas: Vec<usize> = a
+        .replay
+        .connections
+        .iter()
+        .filter(|(de, para)| alvos.contains(para) && a.replay.blocks[*de].kind == "Queue")
+        .map(|c| c.0)
+        .collect();
+    let escolhidos = if filas.is_empty() { alvos } else { filas };
+    if escolhidos.is_empty() {
+        return;
+    }
+    let series = Series::de(&a.replay);
+    let partes: Vec<&[(f64, u32)]> = escolhidos
+        .iter()
+        .map(|i| series.blocos[*i].pontos.as_slice())
+        .collect();
+    a.ir_para(instante_do_maximo(&soma(&partes)));
+    a.pausado = true;
+}
+
+/// The criteria of structure of a modelling mission against the model in `texto`: what
+/// can be told without running it.
+pub fn estrutura_do_modelo(mc: &MissaoCarregada, texto: &str) -> Estrutura {
+    let modelo = utsim_model::Model::parse(texto).map_err(|e| e.to_string())?;
+    let Some(md) = &mc.missao.modelagem else {
+        return Ok(Vec::new());
+    };
+    Ok(md
+        .criterios
+        .iter()
+        .filter_map(|c| {
+            utsim_ensino_core::modelagem::estrutura(c, &modelo)
+                .map(|(ok, detalhe)| (c.rotulo().to_string(), ok, detalhe))
+        })
+        .collect())
 }
 
 /// The mission under its stage. `fixo`: the stage is already drawn, pinned above this.
@@ -961,7 +1153,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                 }
             });
         }
-        if prova.is_none() {
+        if prova.is_none() && m.pacote.pacote.interacao.apostas {
             // How sure: no points, locked with the predictions.
             ui.horizontal_wrapped(|ui| {
                 ui.label(texto::confianca_pergunta())
@@ -1094,6 +1286,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                     Ok(t) => {
                         m.aviso_modelo =
                             Some(texto::f(texto::missao_modelo_lido(), &[&t.lines().count()]));
+                        m.estrutura = Some(estrutura_do_modelo(&mc, &t));
                         m.tentativa.modelo = Some(t);
                     }
                     Err(e) => m.aviso_modelo = Some(texto::f(texto::missao_erro_ler(), &[&e])),
@@ -1104,6 +1297,30 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
             ui.label(a);
         } else if m.tentativa.modelo.is_none() {
             ui.label(RichText::new(texto::missao_nenhum_modelo()).weak());
+        }
+        // The structure, right when the file is read: what the model has and what it
+        // lacks shows before a run is spent (not in an exam).
+        if prova.is_none() {
+            match &m.estrutura {
+                Some(Ok(v)) if !v.is_empty() => {
+                    ui.label(RichText::new(texto::modelo_estrutura()).strong());
+                    for (rotulo, ok, detalhe) in v {
+                        let (marca, cor) = if *ok {
+                            (texto::missao_criterio_ok(), VERDE)
+                        } else {
+                            (texto::missao_criterio_falta(), VERMELHO)
+                        };
+                        ui.horizontal_wrapped(|ui| {
+                            ui.colored_label(cor, format!("{marca}: {rotulo}"));
+                            ui.label(RichText::new(detalhe).weak());
+                        });
+                    }
+                }
+                Some(Err(e)) => {
+                    ui.colored_label(VERMELHO, e);
+                }
+                _ => {}
+            }
         }
         ui.add_space(6.0);
     }
@@ -1128,12 +1345,18 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     }
 
     if !missao.dicas.is_empty() && prova.is_none() {
+        // The second hint has something to point at on the scene.
+        let aponta = m.pacote.pacote.interacao.dicas_na_cena
+            && alvo_na_cena(&mc, &m.tentativa.decisoes).is_some();
         ui.collapsing(texto::missao_dicas(), |ui| {
             let pesos = &m.pacote.pacote.pesos;
             for (i, d) in missao.dicas.iter().enumerate() {
                 let nivel = i as u8 + 1;
                 if m.tentativa.dicas >= nivel {
                     ui.label(format!("{nivel}. {d}"));
+                    if nivel == 2 && aponta {
+                        ui.checkbox(&mut m.dica_na_cena, texto::dica_na_cena());
+                    }
                 } else {
                     let desc = pesos.dicas[i];
                     let rot = if desc > 0.0 {
@@ -1169,6 +1392,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     // The bet on the direction: from the second graded run on, with other decisions than
     // those of the last one. No points; it keeps the student predicting in every run.
     if prova.is_none()
+        && m.pacote.pacote.interacao.apostas
         && let (Some(mt), Some(ultimo)) = (&principal, trilha.last())
         && missao.completar(&ultimo.decisoes) != missao.completar(&m.tentativa.decisoes)
     {
@@ -1244,14 +1468,34 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         if std::mem::take(&mut m.rolar_resultado) {
             ui.scroll_to_cursor(Some(egui::Align::TOP));
         }
-        resultado(
+        // An automatic hint about an object of the scene can be shown there.
+        let decisoes = m.tentativa.decisoes.clone();
+        let mostra = m.pacote.pacote.interacao.dicas_na_cena;
+        let na_cena = |objeto: &str| {
+            mostra
+                && mc.cena.as_ref().is_some_and(|cc| {
+                    cc.ancoras
+                        .nos
+                        .contains_key(&utsim_ensino_core::cena::Cena::ancora_de_objeto(
+                            missao, objeto, &decisoes,
+                        ))
+                })
+        };
+        let ver = resultado(
             ui,
             &r,
             missao,
             prova.is_some(),
             &m.tentativa.previsoes,
             &trilha,
+            &na_cena,
         );
+        if let Some(objeto) = ver {
+            if let Some(a) = m.animacao.as_mut() {
+                levar_ao_objeto(a, &objeto);
+            }
+            m.foco = Some((objeto, ui.input(|i| i.time) + 6.0));
+        }
         // Solved: the next step right under the grade, not after the animation.
         if prova.is_none() && r.resolvida {
             ui.add_space(4.0);
@@ -1379,13 +1623,14 @@ fn resultado(
     prova: bool,
     previsoes: &BTreeMap<String, RespostaPrevisao>,
     trilha: &[utsim_ensino_core::progresso::Passo],
-) {
+    na_cena: &dyn Fn(&str) -> bool,
+) -> Option<String> {
     if prova {
         // No grade in an exam: the indicators only (the goals are in the statement).
         ui.label(RichText::new(texto::missao_resultado_rodada()).strong());
         ui.label(RichText::new(texto::missao_nota_professor()).weak());
         tabela_metricas(ui, r, false);
-        return;
+        return None;
     }
     let estrelas = format!(
         "{}{}",
@@ -1476,7 +1721,7 @@ fn resultado(
     if feitas >= 2 {
         ui.label(texto::f(texto::aposta_placar(), &[&certas, &feitas]));
     }
-    resto_do_resultado(ui, r, missao, previsoes);
+    resto_do_resultado(ui, r, missao, previsoes, na_cena)
 }
 
 /// The indicators of a run, with the situation against the goal when `situacao`.
@@ -1526,7 +1771,8 @@ fn resto_do_resultado(
     r: &Resultado,
     missao: &utsim_ensino_core::missao::Missao,
     previsoes: &BTreeMap<String, RespostaPrevisao>,
-) {
+    na_cena: &dyn Fn(&str) -> bool,
+) -> Option<String> {
     for (p, q) in r.previsoes.iter().zip(&missao.previsao) {
         if p.certa {
             ui.colored_label(
@@ -1576,12 +1822,25 @@ fn resto_do_resultado(
             });
         }
     }
+    // What happened, each with a way to see it on the scene when it is about an object
+    // of the picture: the object lights up, and the playback goes to the instant its
+    // queue is the longest.
+    let mut ver = None;
     if !r.dicas_automaticas.is_empty() {
         ui.label(RichText::new(texto::missao_o_que_aconteceu()).strong());
-        for d in &r.dicas_automaticas {
-            ui.label(format!("• {d}"));
+        for (i, d) in r.dicas_automaticas.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("• {d}"));
+                if let Some(Some(objeto)) = r.dicas_objetos.get(i)
+                    && na_cena(objeto)
+                    && ui.small_button(texto::aconteceu_ver()).clicked()
+                {
+                    ver = Some(objeto.clone());
+                }
+            });
         }
     }
+    ver
 }
 
 /// The sandbox: two scenarios side by side, paired difference with interval.

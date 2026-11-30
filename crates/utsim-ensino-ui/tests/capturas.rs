@@ -251,6 +251,71 @@ fn telas_da_previsao_e_da_trilha() {
     assert!(app.missao.as_ref().unwrap().resultado.is_some());
 }
 
+/// Hints that point (ED5): the list of the mission, the second hint on the scene, an
+/// automatic hint shown on its object and the structure of a model before any run.
+#[test]
+fn telas_das_dicas_que_apontam() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Lima", "2027001", "ana");
+    app.abrir_missao(0);
+    let mut cap = Captura::new(Context::default(), vec2(1366.0, 768.0));
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.previsao_travada = true;
+        m.tentativa.dicas = 2;
+    }
+    cap.imagem(40, |ui| app.draw(ui));
+    if let Some(a) = app.missao.as_mut().and_then(|m| m.animacao.as_mut()) {
+        a.ir_para(a.replay.stop_time * 0.3);
+        a.pausado = true;
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "f0_dica_que_aponta");
+    assert!(distintas(&img) > 10);
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.tentativa.decisoes.insert("pintura".into(), 2.0);
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    cap.imagem(4, |ui| app.draw(ui));
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.dica_na_cena = false;
+        if let Some(a) = m.animacao.as_mut() {
+            utsim_ensino_ui::missao::levar_ao_objeto(a, "furacao");
+        }
+        m.foco = Some(("furacao".into(), f64::MAX));
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "f1_ver_na_cena");
+    cap.size = vec2(1180.0, 1700.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "f2_o_que_aconteceu");
+
+    // The structure of a delivered model, before any run.
+    let p = app.pacote.clone().unwrap();
+    let i = p.indice("ato7/padaria").unwrap();
+    app.abrir_missao(i);
+    {
+        let mc = p.missao("ato7/padaria").unwrap();
+        let texto = ron::ser::to_string_pretty(
+            &mc.modelo,
+            ron::ser::PrettyConfig::default().struct_names(true),
+        )
+        .unwrap();
+        let m = app.missao.as_mut().unwrap();
+        m.estrutura = Some(utsim_ensino_ui::missao::estrutura_do_modelo(mc, &texto));
+        m.tentativa.modelo = Some(texto);
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "f3_estrutura_do_modelo");
+    assert!(distintas(&img) > 10);
+}
+
 #[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();

@@ -553,8 +553,32 @@ Quarta fase do Ensino dinâmico (2026-11-30): a previsão em toda rodada, com o 
   `previsao_certa`, calculados dos resultados corrigidos em ordem. Aparecem na dica da célula.
 - **Prova.** Sem confiança, aposta nem trilha, e a resposta certa não aparece na cena.
 
-As fases seguintes do Ensino dinâmico: ED5, dicas que apontam para o objeto. ED6, medalhas e domínio
-dos conceitos.
+### 5.3.5 Dicas que apontam (ED5, feita)
+
+Quinta fase do Ensino dinâmico (2026-11-30): a ajuda chega onde o aluno está olhando.
+
+- **Alvo da dica de nível 2.** `MissaoCarregada::alvo_da_dica`: o campo opcional `dica_aponta` da
+  missão (`AlvoDica`: `Indicador::Ocupacao` ou `Fila`, e os objetos) ou, sem ele, o que as
+  alavancas mexem. Alavancas em `<objeto>.capacity` de máquinas apontam a ocupação delas, e de
+  filas apontam a fila. Nenhuma missão da campanha precisou do campo. O pacote recusa um objeto
+  que o modelo não tem, e o teste `alvos_das_dicas_existem_na_campanha` confere que cada alvo
+  está na imagem.
+- **Na cena.** `cena::Palco::destaque` desenha um anel que pulsa no piso de cada objeto, com a
+  etiqueta do indicador, por cima da animação e por baixo dos cartões. `Palco::foco` faz o mesmo,
+  na cor do app e sem etiqueta, para o objeto de uma dica automática.
+- **Dicas automáticas com objeto.** `dicas::automaticas` devolve cada frase com o objeto de que
+  ela fala, e `Resultado::dicas_objetos` os guarda na mesma ordem (um resultado antigo lê sem
+  eles). `missao::levar_ao_objeto` leva a animação ao instante em que a fila que alimenta o objeto
+  é a maior (`serie::instante_do_maximo`), ou o próprio objeto, quando não há fila.
+- **Lista da missão.** `missao::lista_da_missao` desenha as marcas no cabeçalho do palco (na mesma
+  linha com 1000 pontos de largura ou mais, e numa linha própria abaixo disso).
+- **Estrutura do modelo.** `missao::estrutura_do_modelo` usa `modelagem::estrutura`, que já
+  separava os critérios que não dependem da rodada. O resultado fica em
+  `EstadoMissao::estrutura` desde a leitura do arquivo.
+- **Chaves do pacote.** `Interacao` ganhou `apostas` (a confiança e a aposta da ED4) e
+  `dicas_na_cena`, as duas ligadas por padrão e fora do arquivo quando no padrão.
+
+A fase seguinte do Ensino dinâmico: ED6, medalhas e domínio dos conceitos.
 
 ### 5.4 Modo 3D (híbrido)
 

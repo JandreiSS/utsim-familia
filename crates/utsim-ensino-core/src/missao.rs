@@ -94,9 +94,31 @@ pub struct Missao {
     /// `Some(false)` to turn it off, or `Some(true)` to have it where the rule says no.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previa: Option<bool>,
+    /// What the second hint points at on the scene. `None`: what the levers of the
+    /// mission move (`MissaoCarregada::alvo_da_dica`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dica_aponta: Option<AlvoDica>,
     /// The drawn statement: the 3D picture of the process and the cards pinned to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cena: Option<crate::cena::Cena>,
+}
+
+/// What the student should look at, on the objects a hint points to.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Indicador {
+    /// The share of the time a machine is busy.
+    Ocupacao,
+    /// The items waiting in a queue.
+    Fila,
+}
+
+/// The target of the second hint ("the tool": the app shows the right indicator instead
+/// of only naming it).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct AlvoDica {
+    pub indicador: Indicador,
+    /// Objects of the model.
+    pub objetos: Vec<String>,
 }
 
 /// The apps a mission can send its data to (launcher product ids).

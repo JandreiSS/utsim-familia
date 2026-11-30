@@ -280,6 +280,10 @@ pub struct Resultado {
     pub selo: bool,
     /// Automatic hints about what happened (no discount).
     pub dicas_automaticas: Vec<String>,
+    /// The object of the model each automatic hint talks about, in the same order
+    /// (`None` for one that is about no object).
+    #[serde(default)]
+    pub dicas_objetos: Vec<Option<String>>,
     /// The criteria of a modelling mission (the delivered model), what matched and what
     /// did not.
     #[serde(default)]
@@ -526,7 +530,9 @@ pub fn corrigir(
     } else {
         1
     };
-    let dicas_automaticas = crate::dicas::automaticas(missao, sim, &metricas)?;
+    let (dicas_automaticas, dicas_objetos) = crate::dicas::automaticas(missao, sim, &metricas)?
+        .into_iter()
+        .unzip();
     Ok(Resultado {
         portao,
         custo: sim.aluno.custo,
@@ -545,6 +551,7 @@ pub fn corrigir(
         estrelas,
         selo: resolvida && bruto > 1.0 + 1e-9,
         dicas_automaticas,
+        dicas_objetos,
         criterios: Vec::new(),
     })
 }

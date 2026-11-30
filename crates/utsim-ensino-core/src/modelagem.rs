@@ -437,6 +437,7 @@ pub fn corrigir_modelagem(
         estrelas,
         selo: false,
         dicas_automaticas: Vec::new(),
+        dicas_objetos: Vec::new(),
         criterios,
     })
 }

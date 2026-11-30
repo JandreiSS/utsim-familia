@@ -106,7 +106,25 @@ pub struct Palco<'a> {
     pub botoes: bool,
     /// The objects the student may click to answer a prediction.
     pub alvos: Option<&'a Alvos>,
+    /// What the second hint points at: a ring that pulses on each object, with a tag.
+    pub destaque: Option<&'a Destaque>,
+    /// The object of the model an automatic hint talks about, shown for a moment.
+    pub foco: Option<&'a str>,
 }
+
+/// The objects a hint points at on the scene.
+pub struct Destaque {
+    /// Objects of the model.
+    pub objetos: Vec<String>,
+    /// What to look at there ("look at the busy time").
+    pub rotulo: &'static str,
+    /// The tag goes on the object, under its state (a machine), and not on the floor
+    /// under it (a queue).
+    pub no_alto: bool,
+}
+
+/// The colour of a question and of what a hint points at.
+const AMBAR: Color32 = Color32::from_rgb(214, 158, 46);
 
 /// A prediction answered on the scene (`utsim_ensino_core::cena::alvos_da_previsao`).
 pub struct Alvos {
@@ -631,6 +649,8 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) 
         dia,
         botoes,
         alvos,
+        destaque,
+        foco,
     } = *palco;
     let Some(cc) = &mc.cena else {
         return saida;
@@ -910,6 +930,48 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) 
             &cartoes,
         );
     }
+    // What a hint points at, and the object of an automatic hint: a ring that pulses on
+    // the floor of the object, over the replay and under the cards.
+    if destaque.is_some() || foco.is_some() {
+        let pulso = 0.5 + 0.5 * (ui.input(|i| i.time) * 5.0).sin() as f32;
+        ui.ctx().request_repaint();
+        let mut ocupados: Vec<Rect> = lugares.iter().map(|c| c.translate(desloca)).collect();
+        let raio = vec2(104.0 * s, 31.0 * s);
+        let no_chao = |objeto: &str| {
+            let no = Cena::ancora_de_objeto(missao, objeto, d);
+            let alto = ponto(&no)?;
+            Some(ponto(&format!("{no}@pe")).unwrap_or(alto))
+        };
+        let no_alto = |objeto: &str| ponto(&Cena::ancora_de_objeto(missao, objeto, d));
+        if let Some(dq) = destaque {
+            for objeto in &dq.objetos {
+                let Some(pe) = no_chao(objeto) else { continue };
+                // On a machine the tag sits right under the tag of its state.
+                let lugar = match no_alto(objeto).filter(|_| dq.no_alto) {
+                    Some(alto) => alto + vec2(0.0, 38.0),
+                    None => pe + vec2(0.0, raio.y + 11.0),
+                };
+                painter.add(egui::epaint::EllipseShape::stroke(
+                    pe,
+                    raio * (1.0 + 0.06 * pulso),
+                    Stroke::new(3.0, AMBAR.gamma_multiply(0.45 + 0.55 * pulso)),
+                ));
+                etiqueta(&painter, lugar, dq.rotulo, AMBAR, None, 0.0, &mut ocupados);
+            }
+        }
+        if let Some(pe) = foco.and_then(no_chao) {
+            painter.add(egui::epaint::EllipseShape::filled(
+                pe,
+                raio,
+                crate::ROXO.gamma_multiply(0.18),
+            ));
+            painter.add(egui::epaint::EllipseShape::stroke(
+                pe,
+                raio * (1.0 + 0.08 * pulso),
+                Stroke::new(3.5, crate::ROXO.gamma_multiply(0.5 + 0.5 * pulso)),
+            ));
+        }
+    }
     for (b, caixa) in blocos.iter().zip(&lugares) {
         let caixa = &caixa.translate(desloca);
         let ancora = b.ancora + desloca;
@@ -938,6 +1000,7 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) 
                 StrokeKind::Outside,
             );
         }
+        // (the hint and the automatic hint were drawn above, under the cards)
         // The minus and the plus of a lever, at the right of its card.
         if let Some((id, v)) = &b.alavanca
             && let Some(al) = missao.alavanca(id)

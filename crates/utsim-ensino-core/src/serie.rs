@@ -147,6 +147,13 @@ pub fn maximo(p: &[(f64, u32)]) -> u32 {
     p.iter().map(|x| x.1).max().unwrap_or(0)
 }
 
+/// The first instant at which the step function reaches its highest value (0 for an
+/// empty one): where a click on "show on the scene" takes the playback.
+pub fn instante_do_maximo(p: &[(f64, u32)]) -> f64 {
+    let m = maximo(p);
+    p.iter().find(|x| x.1 == m).map_or(0.0, |x| x.0)
+}
+
 /// The sum of step functions (the copies of one machine, the queues of one station).
 pub fn soma(series: &[&[(f64, u32)]]) -> Pontos {
     let mut passos: Vec<(f64, i64)> = Vec::new();

@@ -23,6 +23,16 @@ pub fn validar_missao(missao: &Missao, modelo: &Model) -> Result<(), Vec<String>
                 .into(),
         );
     }
+    if let Some(alvo) = &missao.dica_aponta {
+        if alvo.objetos.is_empty() {
+            erros.push("dica_aponta: falta dizer os objetos".into());
+        }
+        for o in &alvo.objetos {
+            if !modelo.objects.iter().any(|x| &x.name == o) {
+                erros.push(format!("dica_aponta: o objeto '{o}' não existe no modelo"));
+            }
+        }
+    }
     if missao.dicas.len() > 3 {
         erros.push("no máximo três níveis de dica".into());
     }

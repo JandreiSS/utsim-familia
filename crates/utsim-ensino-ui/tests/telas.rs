@@ -495,6 +495,83 @@ fn aposta_confianca_e_trilha() {
     assert_eq!(app.missao.as_ref().unwrap().tentativa.aposta, None);
 }
 
+/// Hints that point (ED5): the second hint lights its indicator on the scene, an automatic
+/// hint takes the playback to the instant that shows it, and the structure of a delivered
+/// model is checked when its file is read.
+#[test]
+fn dicas_que_apontam_e_estrutura_do_modelo() {
+    use utsim_ensino_core::serie::{Series, instante_do_maximo};
+    use utsim_ensino_ui::missao::{estrutura_do_modelo, levar_ao_objeto};
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    app.abrir_missao(0);
+    {
+        let m = app.missao.as_mut().unwrap();
+        assert!(m.dica_na_cena && m.foco.is_none());
+        // The second hint is open: the scene draws what it points at.
+        m.tentativa.dicas = 2;
+        m.tentativa
+            .previsoes
+            .insert("gargalo".into(), RespostaPrevisao::Escolha(1));
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 4);
+    let m = app.missao.as_mut().unwrap();
+    let r = m.resultado.clone().expect("resultado");
+    assert_eq!(r.dicas_objetos.len(), r.dicas_automaticas.len());
+    // "Show on the scene" of the busiest machine: the playback goes to the instant its
+    // queue is the longest, and stops there.
+    let a = m.animacao.as_mut().unwrap();
+    a.ir_para(0.0);
+    levar_ao_objeto(a, "furacao");
+    let s = Series::de(&a.replay);
+    let esperado = instante_do_maximo(&s.bloco("fila_furacao").unwrap().pontos);
+    assert!(esperado > 0.0);
+    assert!(
+        (a.t - esperado).abs() < 1e-9,
+        "t = {}, esperado {esperado}",
+        a.t
+    );
+    assert!(a.pausado);
+    // An object that the run does not have changes nothing.
+    levar_ao_objeto(a, "nao_existe");
+    assert!((a.t - esperado).abs() < 1e-9);
+    // The object in focus for a moment, then no more.
+    m.foco = Some(("furacao".into(), f64::MAX));
+    frames(&mut app, &ctx, 2);
+    assert!(app.missao.as_ref().unwrap().foco.is_some());
+    app.missao.as_mut().unwrap().foco = Some(("furacao".into(), -1.0));
+    frames(&mut app, &ctx, 2);
+    assert!(app.missao.as_ref().unwrap().foco.is_none());
+
+    // A modelling mission: the reference model has the whole structure, the model the
+    // student starts from lacks some of it, and a file that is not a model says why.
+    let p = app.pacote.clone().unwrap();
+    let mc = p.missao("ato7/padaria").unwrap();
+    let ron_de = |mo: &utsim_model::Model| {
+        ron::ser::to_string_pretty(mo, ron::ser::PrettyConfig::default().struct_names(true))
+            .unwrap()
+    };
+    let gabarito = estrutura_do_modelo(mc, &ron_de(mc.gabarito.as_ref().unwrap())).unwrap();
+    assert!(!gabarito.is_empty());
+    assert!(gabarito.iter().all(|c| c.1), "{gabarito:?}");
+    let inicial = estrutura_do_modelo(mc, &ron_de(&mc.modelo)).unwrap();
+    assert_eq!(inicial.len(), gabarito.len());
+    assert!(inicial.iter().any(|c| !c.1), "{inicial:?}");
+    assert!(estrutura_do_modelo(mc, "isto não é um modelo").is_err());
+    // On the screen, right after the file is read.
+    let i = p.indice("ato7/padaria").unwrap();
+    app.abrir_missao(i);
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.estrutura = Some(Ok(inicial));
+    }
+    frames(&mut app, &ctx, 2);
+    assert_eq!(app.tela, Tela::Missao);
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

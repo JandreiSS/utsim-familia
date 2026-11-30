@@ -70,12 +70,13 @@ pub fn nome_visivel(id: &str) -> String {
     }
 }
 
-/// Hints about the attempt of `sim`.
+/// Hints about the attempt of `sim`: each with the object of the model it talks about,
+/// when it is about one (the screen can show it on the scene).
 pub fn automaticas(
     missao: &Missao,
     sim: &Simulacao,
     metricas: &[ResultadoMetrica],
-) -> Result<Vec<String>, ErroMotor> {
+) -> Result<Vec<(String, Option<String>)>, ErroMotor> {
     let mut out = Vec::new();
     // Where the purchases went, with the utilization of the initial state.
     for a in &missao.alavancas {
@@ -90,35 +91,44 @@ pub fn automaticas(
             if v > a.inicial()
                 && let Some(u) = media(&sim.base, &format!("{obj}.utilization"))
             {
-                out.push(format!(
-                    "Você aumentou \"{rotulo}\". No estado inicial, a utilização desse recurso era {}.",
-                    fmt_num(u, 2)
+                out.push((
+                    format!(
+                        "Você aumentou \"{rotulo}\". No estado inicial, a utilização desse recurso era {}.",
+                        fmt_num(u, 2)
+                    ),
+                    Some(obj.to_string()),
                 ));
             }
         }
     }
     if let Some((obj, u)) = mais_ocupado(&sim.aluno) {
-        out.push(format!(
-            "Na sua tentativa, o recurso mais ocupado é \"{}\", com utilização de {}.",
-            nome_visivel(&obj),
-            fmt_num(u, 2)
+        out.push((
+            format!(
+                "Na sua tentativa, o recurso mais ocupado é \"{}\", com utilização de {}.",
+                nome_visivel(&obj),
+                fmt_num(u, 2)
+            ),
+            Some(obj),
         ));
     }
     for m in metricas {
         if m.situacao == Situacao::NaoAtingida
             && let Some(meta) = m.meta
         {
-            out.push(format!(
-                "{} ficou em {} ± {}{}, e a meta é {}.",
-                m.rotulo,
-                fmt_num(m.aluno.media, m.casas),
-                fmt_num(m.aluno.meia_largura, m.casas),
-                if m.unidade.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", m.unidade)
-                },
-                fmt_num(meta, m.casas)
+            out.push((
+                format!(
+                    "{} ficou em {} ± {}{}, e a meta é {}.",
+                    m.rotulo,
+                    fmt_num(m.aluno.media, m.casas),
+                    fmt_num(m.aluno.meia_largura, m.casas),
+                    if m.unidade.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {}", m.unidade)
+                    },
+                    fmt_num(meta, m.casas)
+                ),
+                None,
             ));
         }
     }

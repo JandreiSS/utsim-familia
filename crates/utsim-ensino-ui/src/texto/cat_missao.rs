@@ -38,6 +38,12 @@ textos! {
     cena_previsao_sua;
     cena_previsao_resposta;
     cena_previsao_certa;
+    dica_na_cena;
+    dica_olhe_ocupacao;
+    dica_olhe_fila;
+    aconteceu_ver;
+    lista_orcamento;
+    modelo_estrutura;
     missao_cena_soltar;
     missao_cena_fixar;
     missao_meta_atingida;
