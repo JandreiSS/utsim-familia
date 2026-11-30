@@ -79,6 +79,9 @@ pub struct EstadoEditor {
     pub mudou: bool,
     /// "Automatic saving" turned off: the package is written only on Save (Ctrl+S).
     pub sem_automatico: bool,
+    /// Where the folders with automatic saving turned off are kept (one per line), in the
+    /// profile; `None` keeps the choice only while the app is open.
+    pub arquivo_preferencias: Option<PathBuf>,
     /// Asks before unsaved work is lost (closing the window, opening another folder).
     pub guarda: Guarda<DepoisDaPergunta>,
     /// "Save as" open: the folder typed.
@@ -284,6 +287,7 @@ impl EstadoEditor {
                 *antes = depois;
                 self.pasta = dir.display().to_string();
                 self.mudou = false;
+                self.guardar_automatico();
                 self.salvar_como = None;
                 self.mensagens = vec![texto::f(texto::ed_gravado(), &[&dir.display()])];
                 self.seguir_depois_de_salvar();
@@ -310,7 +314,54 @@ impl EstadoEditor {
         }
     }
 
+    /// The folders with automatic saving turned off.
+    fn pastas_sem_automatico(&self) -> Vec<String> {
+        self.arquivo_preferencias
+            .as_ref()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .map(|t| {
+                t.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The choice kept for the package's folder (on when nothing was kept).
+    fn lembrar_automatico(&mut self) {
+        let Some((d, _, _)) = &self.pacote else {
+            return;
+        };
+        if d.as_os_str().is_empty() || self.arquivo_preferencias.is_none() {
+            return;
+        }
+        let chave = d.display().to_string();
+        self.sem_automatico = self.pastas_sem_automatico().contains(&chave);
+    }
+
+    /// Keeps the choice for the package's folder.
+    fn guardar_automatico(&mut self) {
+        let (Some((d, _, _)), Some(f)) = (&self.pacote, &self.arquivo_preferencias) else {
+            return;
+        };
+        let chave = d.display().to_string();
+        let f = f.clone();
+        let mut lista = self.pastas_sem_automatico();
+        lista.retain(|p| *p != chave);
+        if self.sem_automatico {
+            lista.push(chave);
+        }
+        let mut texto_arquivo = lista.join("\n");
+        texto_arquivo.push('\n');
+        if let Err(e) = std::fs::write(&f, texto_arquivo) {
+            self.erros.push(format!("{}: {e}", f.display()));
+        }
+    }
+
     /// Turns automatic saving on or off. On a package never saved, turning it on opens Save.
+    /// The choice is kept for the package's folder.
     pub fn definir_automatico(&mut self, ligado: bool) {
         if !self.tem_pasta() {
             if ligado {
@@ -319,6 +370,7 @@ impl EstadoEditor {
             return;
         }
         self.sem_automatico = !ligado;
+        self.guardar_automatico();
         if ligado && self.mudou && self.gravar_disco() {
             self.mudou = false;
         }
@@ -355,6 +407,7 @@ impl EstadoEditor {
                     ));
                     self.pacote = Some((dir, p, a));
                     self.mudou = false;
+                    self.lembrar_automatico();
                     self.glossario = None;
                 }
                 Err(e) => self.erros.push(e),
@@ -371,6 +424,7 @@ impl EstadoEditor {
                 self.mensagens
                     .push(texto::f(texto::ed_pacote_novo(), &[&dir.display()]));
                 self.pacote = Some((dir, p, Default::default()));
+                self.lembrar_automatico();
                 self.glossario = None;
                 // A new package in an empty folder is written at once.
                 self.mudou = true;

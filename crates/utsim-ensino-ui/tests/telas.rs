@@ -960,5 +960,12 @@ fn editor_comeca_sem_pasta_e_salva_depois() {
     assert!(e.nao_salvo());
     e.salvar();
     assert!(!e.nao_salvo());
+    // The choice is kept for this folder: another package, then this one again.
+    e.pasta = dir.path().join("Outro").display().to_string();
+    e.abrir_pasta();
+    assert!(!e.sem_automatico);
+    e.pasta = pasta.display().to_string();
+    e.abrir_pasta();
+    assert!(e.sem_automatico);
     frames(&mut prof, &ctx, 2);
 }

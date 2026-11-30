@@ -206,6 +206,7 @@ impl App {
             estilo_aplicado: None,
             config,
         };
+        app.editor.arquivo_preferencias = Some(app.perfil.dir.join("editor_sem_automatico.txt"));
         // The package opened last time comes back; if it is gone, the campaign stays.
         if let Some(c) = app.config.pacote_aberto.clone()
             && let Err(e) = app.abrir_pacote(&c)
