@@ -1197,6 +1197,197 @@ fn alunos_votam_pelo_app_no_modo_aula() {
     assert!(!sessao.exists());
 }
 
+/// One frame with the space bar going down or up. A press without the key going up
+/// first is the repeat of a key held down (egui marks it so).
+fn barra_de_espaco(app: &mut App, ctx: &Context, apertada: bool) {
+    let entrada = RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Space,
+            physical_key: None,
+            pressed: apertada,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(entrada, |ui| app.draw(ui));
+    out.textures_delta.clear();
+}
+
+#[test]
+fn cronometro_na_cena_da_missao_6_4() {
+    use utsim_ensino_core::missao::Previsao;
+    use utsim_ensino_ui::cronometro::Marca;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    let p = app.pacote.clone().unwrap();
+    let i = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/cronometragem")
+        .unwrap();
+    app.abrir_missao(i);
+    frames(&mut app, &ctx, 3);
+    // The observation of the station is on the scene before any run, from its start.
+    let ciclos = {
+        let m = app.missao.as_mut().unwrap();
+        let c = m.cronometro.as_ref().expect("o cronômetro da missão");
+        assert!(c.pronto && c.erro.is_none() && c.trabalho.is_none());
+        assert!(c.ciclos.len() >= 55);
+        assert!(m.cena_viva && m.resultado.is_none());
+        let a = m.animacao.as_mut().unwrap();
+        assert_eq!(a.replay.stop_time, 1800.0);
+        assert!(a.t < 1.0);
+        // The student pauses to read the screen: the test moves the time by itself.
+        a.pausado = true;
+        c.ciclos.clone()
+    };
+
+    // A student who marks the start and the end of eight cycles at the right instants.
+    for c in &ciclos[..8] {
+        let m = app.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().ir_para(c.inicio);
+        let cron = m.cronometro.as_mut().unwrap();
+        assert_eq!(cron.marcar(c.inicio), Marca::Inicio);
+        // An end that is not after the start is no reading.
+        assert_eq!(cron.marcar(c.inicio), Marca::Nada);
+        assert_eq!(cron.marcar(c.fim), Marca::Leitura);
+        frames(&mut app, &ctx, 1);
+    }
+    {
+        let cron = app.missao.as_ref().unwrap().cronometro.as_ref().unwrap();
+        assert_eq!(cron.amostra.n(), 8);
+        assert!(cron.aberta.is_none() && !cron.conferida);
+        let conf = cron.conferencia();
+        assert!(conf.erro_de_leitura.unwrap() < 1e-9);
+        // The mean of the sample is the time of the model within the 5 % of the mission.
+        assert!(conf.erro_da_media(&cron.amostra).unwrap().abs() < 0.05);
+        assert!((conf.media_verdadeira.unwrap() - 25.5).abs() < 0.5);
+    }
+    // The sample against the model, on the screen.
+    app.missao
+        .as_mut()
+        .unwrap()
+        .cronometro
+        .as_mut()
+        .unwrap()
+        .conferida = true;
+    frames(&mut app, &ctx, 2);
+
+    // The space bar marks: the ninth cycle, by the keyboard. A key held down marks once.
+    let nono = ciclos[8];
+    app.missao
+        .as_mut()
+        .unwrap()
+        .animacao
+        .as_mut()
+        .unwrap()
+        .ir_para(nono.inicio);
+    barra_de_espaco(&mut app, &ctx, true);
+    barra_de_espaco(&mut app, &ctx, true);
+    barra_de_espaco(&mut app, &ctx, false);
+    {
+        let m = app.missao.as_mut().unwrap();
+        let aberta = m
+            .cronometro
+            .as_ref()
+            .unwrap()
+            .aberta
+            .expect("um ciclo aberto");
+        assert!((aberta - nono.inicio).abs() < 0.5);
+        m.animacao.as_mut().unwrap().ir_para(nono.fim);
+    }
+    barra_de_espaco(&mut app, &ctx, true);
+    barra_de_espaco(&mut app, &ctx, false);
+    {
+        let cron = app.missao.as_ref().unwrap().cronometro.as_ref().unwrap();
+        assert!(cron.aberta.is_none());
+        assert_eq!(cron.amostra.n(), 9);
+        assert!((cron.amostra.leituras[8].tempo() - nono.tempo()).abs() < 0.5);
+    }
+
+    // The graded run of the mission (its three calculations): the observation stays on
+    // the scene where it was, and the sample is still there.
+    let antes = app.missao.as_ref().unwrap().animacao.as_ref().unwrap().t;
+    {
+        let m = app.missao.as_mut().unwrap();
+        for q in &p.missoes[i].missao.previsao {
+            if let Previsao::Calculo { id, calculo, .. } = q {
+                m.tentativa
+                    .previsoes
+                    .insert(id.clone(), RespostaPrevisao::Valor(calculo.valor()));
+            }
+        }
+        m.tentativa.justificativas = vec![Some(0), Some(0)];
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(&mut app, &ctx, 3);
+    {
+        let m = app.missao.as_ref().unwrap();
+        assert!(m.resultado.as_ref().expect("resultado").resolvida);
+        let a = m.animacao.as_ref().unwrap();
+        assert_eq!(a.replay.stop_time, 1800.0);
+        assert_eq!(a.t, antes);
+        assert!(m.grafico.is_some());
+        assert_eq!(m.cronometro.as_ref().unwrap().amostra.n(), 9);
+    }
+    // The sample is practice: it is not in the attempt of the journal.
+    assert_eq!(app.perfil.diario().len(), 1);
+    let gravado: String = std::fs::read_dir(dir.path().join("diario"))
+        .unwrap()
+        .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+        .collect();
+    assert!(gravado.contains("ato6/cronometragem"));
+    assert!(!gravado.contains("leituras") && !gravado.contains("cronometro\""));
+
+    // A cycle being timed is dropped when the student goes back in the observation.
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().ir_para(600.0);
+        m.cronometro.as_mut().unwrap().marcar(600.0);
+        m.animacao.as_mut().unwrap().ir_para(300.0);
+    }
+    frames(&mut app, &ctx, 1);
+    assert!(
+        app.missao
+            .as_ref()
+            .unwrap()
+            .cronometro
+            .as_ref()
+            .unwrap()
+            .aberta
+            .is_none()
+    );
+    // And at the end of the observation.
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().ir_para(1700.0);
+        m.cronometro.as_mut().unwrap().marcar(1700.0);
+        m.animacao.as_mut().unwrap().ir_para(1800.0);
+    }
+    frames(&mut app, &ctx, 1);
+    {
+        let cron = app.missao.as_mut().unwrap().cronometro.as_mut().unwrap();
+        assert!(cron.aberta.is_none());
+        cron.apagar_ultima();
+        assert_eq!(cron.amostra.n(), 8);
+        cron.limpar();
+        assert!(cron.amostra.n() == 0 && !cron.conferida);
+    }
+    frames(&mut app, &ctx, 2);
+
+    // A mission without a stopwatch has none, and neither has this one led in class.
+    app.abrir_missao(0);
+    frames(&mut app, &ctx, 2);
+    assert!(app.missao.as_ref().unwrap().cronometro.is_none());
+    app.config.professor = true;
+    assert!(app.abrir_aula(i));
+    frames(&mut app, &ctx, 3);
+    assert!(app.missao.as_ref().unwrap().cronometro.is_none());
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

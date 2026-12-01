@@ -41,6 +41,8 @@ Missao(
         "Tempo normal = média × 1,1. Tempo padrão = tempo normal × 1,15.",
     ],
     animacao: (duracao: 600, unidade: "s"),
+    // O aluno cronometra os ciclos do aperto na cena, como prática (não vale nota).
+    cronometro: (objeto: "aperto", duracao: 1800, minimo: 5, erro: 0.05),
     cena: (
         imagem: "cronometragem.cena.png",
         escala: 0.8,

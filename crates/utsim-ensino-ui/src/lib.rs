@@ -6,6 +6,7 @@
 //! - [`aula`]: the class mode, a mission led by the teacher on the projector;
 //! - [`missao`]: the mission screen (statement, prediction, levers, results, hints) and
 //!   the sandbox;
+//! - [`cronometro`]: the stopwatch on the scene (the student times the cycles);
 //! - [`vista2d`]: the animated schematic view;
 //! - [`turma`]: the student's class tab and the teacher's panel;
 //! - [`voto`]: the student's side of a class led by the teacher (the votes by the app);
@@ -14,6 +15,7 @@
 mod abertura;
 pub mod aula;
 pub mod cena;
+pub mod cronometro;
 pub mod editor;
 pub mod grafico;
 mod mapa;

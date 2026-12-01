@@ -176,6 +176,7 @@ pub fn rascunho(
         previa: None,
         dica_aponta: None,
         cena: None,
+        cronometro: None,
     }
 }
 

@@ -646,8 +646,33 @@ arquivos na pasta da turma.
 - **Limite.** O atraso é o da sincronização da pasta. Rede local com conexão direta entre os
   apps fica para depois de um piloto.
 
-Ficam para decisão própria: o cronômetro na cena
-para Tempos e Métodos (ED8), as paradas com pergunta durante a animação (ED9), o antes e depois
+### 5.3.9 Cronômetro na cena (ED8, degrau 1, feito)
+
+Oitava fase do Ensino dinâmico (2026-12-01): o aluno colhe o dado da cronoanálise em vez de
+recebê-lo pronto.
+
+- **Núcleo** (`utsim_ensino_core::cronometro`). `Cronometro` é o campo `cronometro` da missão
+  (objeto, duração da observação, mínimo de leituras, erro alvo). `motor::observacao` roda a
+  replicação 0 do estado inicial do aluno pelo tempo do cronômetro: é a mesma para o aluno e
+  para quem conferir a amostra depois. `ciclos(replay, objeto)` tira dela os ciclos verdadeiros
+  (cada peça que entrou e saiu do objeto). `Amostra` guarda as leituras (`Leitura`: início e
+  fim) e dá a média, o desvio padrão, o tempo normal, o tempo padrão e os ciclos a cronometrar,
+  com as mesmas receitas de `Calculo`. `conferir` põe cada leitura ao lado do ciclo que ela mais
+  cobre e devolve o erro de leitura, o viés, a média verdadeira dos ciclos medidos, a de todos,
+  as leituras com o posto parado e as repetidas.
+- **Tela** (`utsim_ensino_ui::cronometro`). `EstadoMissao.cronometro`. Ao abrir uma missão com
+  cronômetro, a observação roda em segundo plano e vira o replay da cena. O painel tem o botão
+  de marcar (e a barra de espaço), o mostrador, a tabela, o resumo e a conferência. Uma rodada
+  com nota não troca a observação da cena.
+- **Missão.** A 6.4 ganhou o cronômetro como prática, sem nota: nenhuma mudança no diário, no
+  progresso ou na nota. O golden da campanha é o mesmo.
+- **Onde não entra.** Prova e modo aula.
+- **Fica para o degrau 2:** uma missão nova no ato 6 em que a amostra do aluno vai assinada na
+  tentativa, as perguntas são sobre ela, a nota confere a amostra contra o modelo e o botão de
+  análise leva a amostra ao UTSim Estatística. Depois, os elementos do ciclo e a tela do
+  cronômetro no editor de missões.
+
+Ficam para decisão própria: as paradas com pergunta durante a animação (ED9), o antes e depois
 em 3D (ED10), a montagem da linha por encaixe (ED11) e operar um turno ao vivo (ED12).
 
 ### 5.4 Modo 3D (híbrido)

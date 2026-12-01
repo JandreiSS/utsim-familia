@@ -18,6 +18,7 @@
 //! - [`conferir`]: the exhaustive reference search, the mission checker and the golden;
 //! - [`aula`]: the class mode (steps of a mission on the projector, votes of the class);
 //! - [`campanha`]: the built-in campaign;
+//! - [`cronometro`]: the stopwatch on the scene (the sample timed by the student);
 //! - [`competencias`]: the solved missions as practice in the Seis Sigma curriculum.
 
 pub mod aula;
@@ -26,6 +27,7 @@ pub mod cena;
 pub mod competencias;
 pub mod conferir;
 pub mod construtor;
+pub mod cronometro;
 pub mod dados;
 pub mod desafio;
 pub mod dicas;

@@ -144,6 +144,9 @@ pub struct EstadoMissao {
     /// The levers cannot be moved on the scene (the steps of a class before the decision
     /// and after it).
     pub cena_trancada: bool,
+    /// The stopwatch of a mission that has one (`crate::cronometro`): the sample the
+    /// student times over the observation playing on the scene.
+    pub cronometro: Option<crate::cronometro::EstadoCronometro>,
 }
 
 impl EstadoMissao {
@@ -182,6 +185,7 @@ impl EstadoMissao {
             rolar_resultado: false,
             aula: false,
             cena_trancada: false,
+            cronometro: None,
             pacote,
         }
     }
@@ -251,7 +255,13 @@ impl EstadoMissao {
                 let sim = simular(m, &aluno, &t.decisoes, prog).map_err(|e| e.to_string())?;
                 let res = corrigir(&m.missao, &pacote.pacote.pesos, &sim, &t)
                     .map_err(|e| e.to_string())?;
-                let rep = replay(m, &aluno, &t.decisoes).map_err(|e| e.to_string())?;
+                // With a stopwatch, the recording is the observation the student times.
+                let rep = if m.missao.cronometro.is_some() {
+                    utsim_ensino_core::motor::observacao(m, &aluno)
+                } else {
+                    replay(m, &aluno, &t.decisoes)
+                }
+                .map_err(|e| e.to_string())?;
                 // The same replication in the initial state, to compare in the chart.
                 let iniciais = m.missao.decisoes_iniciais();
                 let antes = (m.missao.completar(&t.decisoes) != m.missao.completar(&iniciais))
@@ -330,18 +340,22 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                     Some(txt) => utsim_model::Model::parse(txt).ok(),
                     None => modelo_da_tentativa(m.missao(), &t.aluno, &t.decisoes).ok(),
                 };
-                let mut anim = Animacao::new(rep, &unidade);
-                if let Some(mo) = &rodou {
-                    anim = anim.com_modelo(mo);
-                }
-                m.cena_viva = crate::cena::viva(m.missao(), &t.decisoes, &anim.replay);
-                m.decisoes_rodada = t.decisoes.clone();
-                let mut g = Grafico::new(&Series::de(&anim.replay), antes.as_ref());
+                let mut g = Grafico::new(&Series::de(&rep), antes.as_ref());
                 if let Some(anterior) = m.grafico.as_ref().filter(|a| a.tem_base) {
                     g.comparar = anterior.comparar && g.tem_base;
                 }
                 m.grafico = Some(g);
-                m.animacao = Some(anim);
+                m.decisoes_rodada = t.decisoes.clone();
+                // The observation of a stopwatch stays on the scene where it is: the
+                // student may be in the middle of a cycle.
+                if !crate::cronometro::observando(m) {
+                    let mut anim = Animacao::new(rep, &unidade);
+                    if let Some(mo) = &rodou {
+                        anim = anim.com_modelo(mo);
+                    }
+                    m.cena_viva = crate::cena::viva(m.missao(), &t.decisoes, &anim.replay);
+                    m.animacao = Some(anim);
+                }
                 // The graded run plays on the scene: the live sample has nothing to run
                 // for these decisions, and keeps the days already seen with them.
                 let rodadas = m.missao().missao.completar(&t.decisoes);
@@ -544,6 +558,7 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
         .map(|a| a.registro.clone())
         .unwrap_or_default();
     crate::previa::quadro(m, previa, &aluno, app.executor.as_ref(), ui.ctx());
+    crate::cronometro::quadro(m, &aluno, app.executor.as_ref(), ui.ctx());
     let topo = ui.cursor().top();
     let solto = app.palco_solto;
     let (mut voltar, mut trocar) = (false, false);
@@ -742,6 +757,10 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
         if curta {
             // Tags without the word of the state: the colours are told here.
             Animacao::legenda(ui);
+        }
+        // The stopwatch is marked here, under the station the student is watching.
+        if crate::cronometro::tem(m) {
+            crate::cronometro::controle_na_cena(ui, m);
         }
     } else if viva && !(previa && crate::previa::pode(m)) {
         // With the live sample the day of the new decisions is already on its way.
@@ -1052,6 +1071,15 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         ui.label(RichText::new(texto::f(texto::missao_conceitos(), &[&nomes.join(", ")])).weak());
     }
     ui.separator();
+
+    // The stopwatch: the student times the cycles of the station playing on the scene.
+    if crate::cronometro::tem(m) {
+        // Its button is under the scene while the observation plays there.
+        let na_cena =
+            m.cena_viva && m.animacao.is_some() && m.tentativa.decisoes == m.decisoes_rodada;
+        crate::cronometro::painel(ui, m, missao, !na_cena);
+        ui.add_space(6.0);
+    }
 
     if !missao.medicoes.is_empty() {
         secao(ui, texto::missao_medicoes());

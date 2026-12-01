@@ -630,6 +630,72 @@ fn telas_do_voto_pelo_app() {
 }
 
 #[test]
+fn telas_do_cronometro() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Souza", "2027001", "ana");
+    let p = app.pacote.clone().unwrap();
+    let i = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/cronometragem")
+        .unwrap();
+    app.abrir_missao(i);
+    let mut cap = Captura::new(Context::default(), vec2(1180.0, 800.0));
+    let _ = cap.imagem(3, |ui| app.draw(ui));
+    let ciclos = {
+        let m = app.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().pausado = true;
+        m.cronometro.as_ref().unwrap().ciclos.clone()
+    };
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "j1_cronometro_antes_de_medir");
+    assert!(distintas(&img) > 10);
+
+    // Ten readings with the errors of a hand: a little late at the end, and one reading
+    // that ran over the rest of the station.
+    let atrasos = [0.3, 0.6, 0.2, 0.8, 0.4, 0.5, 0.1, 0.7, 0.3, 0.4];
+    {
+        let m = app.missao.as_mut().unwrap();
+        let cron = m.cronometro.as_mut().unwrap();
+        for (k, c) in ciclos[..10].iter().enumerate() {
+            let fim = if k == 6 {
+                c.fim + 3.4
+            } else {
+                c.fim + atrasos[k]
+            };
+            cron.amostra.marcar(c.inicio + 0.2, fim);
+        }
+        // The eleventh cycle is being timed.
+        let c = ciclos[10];
+        cron.aberta = Some(c.inicio + 0.2);
+        m.animacao.as_mut().unwrap().ir_para(c.inicio + 13.4);
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "j2_cronometro_medindo");
+    assert!(distintas(&img) > 10);
+
+    // The sample against the model.
+    {
+        let m = app.missao.as_mut().unwrap();
+        let cron = m.cronometro.as_mut().unwrap();
+        cron.aberta = None;
+        cron.conferida = true;
+        m.animacao.as_mut().unwrap().ir_para(ciclos[10].fim + 2.0);
+    }
+    app.palco_solto = true;
+    cap.size = vec2(1180.0, 1900.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "j3_cronometro_conferido");
+    assert!(distintas(&img) > 10);
+    // A narrower window, with the stage fixed.
+    app.palco_solto = false;
+    cap.size = vec2(1000.0, 760.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "j4_cronometro_janela_menor");
+}
+
+#[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);

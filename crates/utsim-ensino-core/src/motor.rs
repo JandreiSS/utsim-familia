@@ -148,6 +148,24 @@ pub fn replay(m: &MissaoCarregada, aluno: &str, decisoes: &Decisoes) -> Result<R
     Ok(modelo.replay(0)?)
 }
 
+/// The observation of a mission with a stopwatch: replication 0 of the initial state of
+/// `aluno`, with its trace, for as long as the stopwatch says (else as [`replay`]). The
+/// true cycles the student times are in it (`crate::cronometro::ciclos`).
+pub fn observacao(m: &MissaoCarregada, aluno: &str) -> Result<Replay, ErroMotor> {
+    let mut modelo = modelo_da_tentativa(m, aluno, &m.missao.decisoes_iniciais())?;
+    let duracao = m
+        .missao
+        .cronometro
+        .as_ref()
+        .and_then(|c| c.duracao)
+        .or(m.missao.animacao.duracao)
+        .unwrap_or(480.0)
+        .min(modelo.run.stop_time);
+    modelo.run.stop_time = duracao;
+    modelo.run.warmup = 0.0;
+    Ok(modelo.replay(0)?)
+}
+
 /// One day of factory: one whole replication of the attempt (the duration and the
 /// warm-up of the mission), with its trace and its metrics. It is one of the replications
 /// the grade uses: the metrics are those of [`rodar`] at the same index.

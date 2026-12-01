@@ -63,9 +63,28 @@ Para abrir uma missão direto, por exemplo numa demonstração em aula, use `uts
 
 ### Tempos e métodos (ato 6)
 
-Algumas perguntas pedem um número calculado a partir dos dados do enunciado, pela receita de tempos e métodos que o UTSim usa no comando `utsim tempos`: o número de máquinas por operador `n' = (a + t)/(a + b)`, o tempo normal (média dos tempos observados vezes o ritmo), o tempo padrão (tempo normal vezes um mais as tolerâncias) e o número de ciclos a cronometrar para um erro relativo com 95 % de confiança. A missão 6.4 é só de cálculo e fica resolvida quando todas as respostas estão certas.
+Algumas perguntas pedem um número calculado a partir dos dados do enunciado, pela receita de tempos e métodos que o UTSim usa no comando `utsim tempos`: o número de máquinas por operador `n' = (a + t)/(a + b)`, o tempo normal (média dos tempos observados vezes o ritmo), o tempo padrão (tempo normal vezes um mais as tolerâncias) e o número de ciclos a cronometrar para um erro relativo com 95 % de confiança. A missão 6.4 fica resolvida quando todas as respostas do cálculo estão certas.
 
 Na missão 6.1, o custo por peça é o custo por hora da operadora e das máquinas dividido pelas peças por hora da simulação.
+
+#### Cronômetro na cena
+
+Na missão 6.4, além do cálculo com os tempos do enunciado, o aluno cronometra o posto ele mesmo. Ao abrir a missão, a cena passa a mostrar meia hora do posto de aperto (uma replicação do estado inicial), com os controles de sempre: pausar, voltar ao início, velocidade e a linha do tempo. Em 1×, a cena roda no tempo real.
+
+O botão do cronômetro fica sob a cena, junto dos controles, para marcar sem tirar os olhos do posto. A tabela e a conferência ficam na seção "Cronômetro", abaixo do enunciado:
+
+1. "Marcar o início" quando a peça entra no posto e "Marcar o fim" quando ela sai. A barra de espaço faz o mesmo. Entre os dois cliques, o mostrador conta o tempo do ciclo. "Descartar este ciclo" cancela uma marcação errada. Voltar a cena no tempo também descarta o ciclo aberto.
+2. Cada par de marcações vira uma linha da tabela: início, fim e tempo. "Apagar a última leitura" e "Limpar a amostra" corrigem a tabela.
+3. Embaixo da tabela ficam a média e o desvio padrão da amostra, e o número de ciclos a cronometrar para um erro de 5 % na média com 95 % de confiança, calculado com a própria amostra. A tela diz se a amostra já tem esse tamanho ou quantos ciclos faltam.
+4. Com cinco leituras ou mais, "Conferir com o modelo" mostra o tempo verdadeiro de cada ciclo ao lado da leitura, com o erro. Um desenho põe numa linha todos os ciclos da observação e, na linha de baixo, as leituras do aluno, cada linha com a sua média.
+
+A conferência separa duas coisas. O erro de leitura vem do instante em que o aluno marca: aparece o erro médio por ciclo e, se houver, a tendência de ler longo ou curto. O erro de amostragem vem dos ciclos que caíram na amostra: a tela mostra a média verdadeira dos ciclos medidos, para comparar com a de todos. A tela também avisa de uma leitura feita com o posto parado e de um ciclo medido duas vezes.
+
+Quanto mais rápida a cena, maior o erro de cada leitura, porque o atraso do dedo vale mais tempo do modelo. Vale medir alguns ciclos em 1× e outros em 20× e comparar.
+
+O cronômetro é prática: a amostra não vale nota, não vai para o diário nem para o professor, e some ao fechar a missão. Ele não aparece em prova nem no modo aula. A observação é a mesma para todos os alunos da missão 6.4, que não tem variante.
+
+No arquivo da missão, o cronômetro é o campo `cronometro: (objeto: "aperto", duracao: 1800, minimo: 5, erro: 0.05)`. O objeto precisa ser um processador do modelo. A duração, o mínimo de leituras para conferir e o erro são opcionais. O editor de missões mantém o campo, mas ainda não tem tela para ele.
 
 ### Modelagem (ato 7)
 

@@ -101,6 +101,10 @@ pub struct Missao {
     /// The drawn statement: the 3D picture of the process and the cards pinned to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cena: Option<crate::cena::Cena>,
+    /// The stopwatch on the scene: the student times the cycles of a station while the
+    /// replication of the initial state plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cronometro: Option<crate::cronometro::Cronometro>,
 }
 
 /// What the student should look at, on the objects a hint points to.

@@ -13,3 +13,7 @@ Responda às três perguntas e confira a resposta. Esta missão é só de cálcu
 1. O tempo normal.
 2. O tempo padrão.
 3. O número de ciclos a cronometrar para um erro de 5 % na média, com 95 % de confiança.
+
+## Cronometre você
+
+O posto de aperto está rodando na cena. Em "Cronômetro", marque o início e o fim de cada ciclo, como a equipe de métodos fez: o ciclo começa quando a tampa entra no posto e termina quando ela sai. Depois de algumas leituras, compare a sua amostra com os tempos verdadeiros do posto. Esta parte é prática e não vale nota.

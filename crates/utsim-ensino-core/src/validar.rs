@@ -33,6 +33,27 @@ pub fn validar_missao(missao: &Missao, modelo: &Model) -> Result<(), Vec<String>
             }
         }
     }
+    if let Some(c) = &missao.cronometro {
+        match modelo.objects.iter().find(|x| x.name == c.objeto) {
+            None => erros.push(format!(
+                "cronometro: o objeto '{}' não existe no modelo",
+                c.objeto
+            )),
+            Some(o) if !matches!(o.kind, utsim_model::ObjectKind::Processor { .. }) => erros.push(
+                format!("cronometro: o objeto '{}' não é um processador", c.objeto),
+            ),
+            Some(_) => {}
+        }
+        if c.minimo < 2 {
+            erros.push("cronometro: o mínimo de leituras é 2".into());
+        }
+        if !(c.erro > 0.0 && c.erro < 1.0) {
+            erros.push("cronometro: o erro é uma fração entre 0 e 1 (0.05 para 5 %)".into());
+        }
+        if c.duracao.is_some_and(|d| d.is_nan() || d <= 0.0) {
+            erros.push("cronometro: a duração da observação precisa ser maior que zero".into());
+        }
+    }
     if missao.dicas.len() > 3 {
         erros.push("no máximo três níveis de dica".into());
     }
