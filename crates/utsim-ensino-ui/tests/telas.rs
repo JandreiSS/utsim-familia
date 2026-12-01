@@ -833,6 +833,370 @@ fn modo_aula_do_comeco_ao_fim() {
     assert!(app.missao.as_ref().unwrap().resultado.is_some());
 }
 
+/// A class folder with `n` students in the list (`ra000`, `ra001`…), and the app of the
+/// first of them, who joined the class by the folder.
+fn turma_com_aluno(dir: &std::path::Path, n: usize) -> (std::path::PathBuf, App) {
+    let turma_dir = dir.join("turma");
+    let csv: String = std::iter::once("nome;registro".to_string())
+        .chain((0..n).map(|i| format!("Aluno {i:02};ra{i:03}")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let alunos = utsim_ensino_core::turma::importar_alunos(&csv).unwrap();
+    criar_turma(&turma_dir, "PCP", "2027-1", "aula", "", &alunos).unwrap();
+    let mut aluno = app_em(&dir.join("aluno"));
+    aluno.salvar_identidade("Aluno 00", "ra000", "");
+    let c = utsim_ensino_store::arquivos::Convite::ler(&turma_dir.join("convite.utsc")).unwrap();
+    aluno.config.turma = Some(utsim_ensino_store::perfil::Vinculo {
+        convite: c,
+        pasta: Some(turma_dir.clone()),
+    });
+    aluno.salvar_config();
+    (turma_dir, aluno)
+}
+
+/// The other students of the class (`ra001` on) vote straight in the folder: student `i`
+/// answers `voto(i)` to `pergunta`, in the vote that is open.
+fn outros_votam(
+    turma_dir: &std::path::Path,
+    alunos: std::ops::Range<usize>,
+    pergunta: &str,
+    voto: impl Fn(usize) -> RespostaPrevisao,
+) {
+    use utsim_ensino_core::aula::Cedula;
+    let pasta = utsim_ensino_store::pasta::PastaTurma {
+        dir: turma_dir.to_path_buf(),
+    };
+    let s = pasta.aula().unwrap().expect("a aula aberta");
+    let votacao = s
+        .perguntas
+        .iter()
+        .find(|p| p.pergunta.id == pergunta)
+        .unwrap()
+        .votacao;
+    for i in alunos {
+        let registro = format!("ra{i:03}");
+        let mut c = pasta
+            .cedula(&s.id, &registro)
+            .unwrap_or_else(|| Cedula::nova(&s.id, &registro));
+        assert!(c.votar(pergunta, votacao, voto(i)));
+        pasta.votar(&c).unwrap();
+    }
+}
+
+#[test]
+fn alunos_votam_pelo_app_no_modo_aula() {
+    use utsim_ensino_core::aula::Passo;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let ctx_aluno = Context::default();
+    let (turma_dir, mut aluno) = turma_com_aluno(dir.path(), 30);
+    let sessao = turma_dir.join("aula").join("sessao.json");
+    // No class yet: no band, and no vote goes anywhere.
+    frames(&mut aluno, &ctx_aluno, 2);
+    assert!(aluno.voto.sessao.is_none());
+    assert!(!aluno.votar("gargalo", RespostaPrevisao::Escolha(0)));
+
+    // The teacher leads mission 1.1 in class and turns on the votes of the apps.
+    let mut prof = app_em(&dir.path().join("prof"));
+    prof.salvar_identidade("Prof. Lima", "prof01", "");
+    prof.config.professor = true;
+    prof.config.turmas_professor = vec![turma_dir.clone()];
+    // Out of class mode there is nothing to turn on.
+    assert!(!prof.votos_pelo_app(&turma_dir));
+    assert!(prof.abrir_aula(0));
+    // A folder that is not a class folder: the screen says why, and the hands stay typed.
+    assert!(!prof.votos_pelo_app(&dir.path().join("nada")));
+    assert!(prof.aula.as_ref().unwrap().erro_ao_vivo.is_some());
+    frames(&mut prof, &ctx, 2);
+    assert!(!sessao.exists());
+    assert!(prof.votos_pelo_app(&turma_dir));
+    frames(&mut prof, &ctx, 2);
+    {
+        let e = prof.aula.as_ref().unwrap();
+        let v = e.ao_vivo.as_ref().unwrap();
+        assert!(e.erro_ao_vivo.is_none() && v.erro.is_none());
+        assert_eq!(v.esperados, 30);
+        assert!(!v.publicada.as_ref().unwrap().aberta);
+    }
+    assert!(sessao.exists());
+
+    // The student sees the class, but the votes open only in the prediction step.
+    aluno.ler_aula();
+    frames(&mut aluno, &ctx_aluno, 2);
+    {
+        let s = aluno.voto.sessao.as_ref().expect("a aula do professor");
+        assert!(!s.aberta);
+        assert_eq!(s.missao, "ato1/furadeira");
+        assert_eq!(s.perguntas[0].pergunta.opcoes.len(), 3);
+    }
+    assert!(!aluno.votar("gargalo", RespostaPrevisao::Escolha(0)));
+    aluno.tela = Tela::Voto;
+    frames(&mut aluno, &ctx_aluno, 2);
+
+    // The prediction step: the student votes, and so do the other 29 (14, 10 and 6).
+    assert!(prof.aula.as_mut().unwrap().avancar());
+    frames(&mut prof, &ctx, 2);
+    aluno.ler_aula();
+    assert!(aluno.voto.sessao.as_ref().unwrap().aberta);
+    // What does not fit the question is not a vote.
+    assert!(!aluno.votar("gargalo", RespostaPrevisao::Escolha(7)));
+    assert!(!aluno.votar("gargalo", RespostaPrevisao::Valor(1.0)));
+    assert!(!aluno.votar("nada", RespostaPrevisao::Escolha(0)));
+    assert!(aluno.votar("gargalo", RespostaPrevisao::Escolha(2)));
+    // The student changes the vote while it is open.
+    assert!(aluno.votar("gargalo", RespostaPrevisao::Escolha(0)));
+    frames(&mut aluno, &ctx_aluno, 2);
+    assert!(
+        turma_dir
+            .join("aula")
+            .join("votos")
+            .join("ra000.json")
+            .exists()
+    );
+    let primeira = |i: usize| {
+        RespostaPrevisao::Escolha(if i < 14 {
+            0
+        } else if i < 24 {
+            1
+        } else {
+            2
+        })
+    };
+    outros_votam(&turma_dir, 1..23, "gargalo", primeira);
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    frames(&mut prof, &ctx, 2);
+    {
+        // 23 of 30 so far.
+        let e = prof.aula.as_ref().unwrap();
+        assert_eq!(e.aula.votos["gargalo"].votacoes, vec![vec![14, 9, 0]]);
+        assert_eq!(e.ao_vivo.as_ref().unwrap().votaram, 23);
+    }
+    outros_votam(&turma_dir, 23..30, "gargalo", primeira);
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    frames(&mut prof, &ctx, 2);
+    {
+        let e = prof.aula.as_ref().unwrap();
+        assert_eq!(e.aula.votos["gargalo"].votacoes, vec![vec![14, 10, 6]]);
+        assert_eq!(e.ao_vivo.as_ref().unwrap().votaram, 30);
+        // The most voted option is the prediction of the class, as with the hands.
+        assert_eq!(
+            prof.missao
+                .as_ref()
+                .unwrap()
+                .tentativa
+                .previsoes
+                .get("gargalo"),
+            Some(&RespostaPrevisao::Escolha(0))
+        );
+    }
+
+    // The vote after the talk in pairs: the first count stays, the apps vote once more.
+    assert!(
+        prof.aula
+            .as_mut()
+            .unwrap()
+            .aula
+            .votos
+            .get_mut("gargalo")
+            .unwrap()
+            .votar_de_novo()
+    );
+    frames(&mut prof, &ctx, 2);
+    aluno.ler_aula();
+    assert_eq!(aluno.voto.sessao.as_ref().unwrap().perguntas[0].votacao, 1);
+    frames(&mut aluno, &ctx_aluno, 2);
+    assert!(aluno.votar("gargalo", RespostaPrevisao::Escolha(1)));
+    {
+        let c = aluno.voto.cedula.as_ref().unwrap();
+        assert_eq!(c.voto("gargalo", 0), Some(RespostaPrevisao::Escolha(0)));
+        assert_eq!(c.voto("gargalo", 1), Some(RespostaPrevisao::Escolha(1)));
+    }
+    outros_votam(&turma_dir, 1..30, "gargalo", |i| {
+        RespostaPrevisao::Escolha(if i < 6 {
+            0
+        } else if i < 27 {
+            1
+        } else {
+            2
+        })
+    });
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    frames(&mut prof, &ctx, 2);
+    assert_eq!(
+        prof.aula.as_ref().unwrap().aula.votos["gargalo"].votacoes,
+        vec![vec![14, 10, 6], vec![5, 22, 3]]
+    );
+    frames(&mut aluno, &ctx_aluno, 2);
+
+    // The decision: the votes close. A vote that reaches the folder late is not counted.
+    assert!(prof.aula.as_mut().unwrap().avancar());
+    prof.missao
+        .as_mut()
+        .unwrap()
+        .tentativa
+        .decisoes
+        .insert("furacao".into(), 2.0);
+    frames(&mut prof, &ctx, 3);
+    aluno.ler_aula();
+    assert!(!aluno.voto.sessao.as_ref().unwrap().aberta);
+    assert!(!aluno.votar("gargalo", RespostaPrevisao::Escolha(2)));
+    outros_votam(&turma_dir, 1..30, "gargalo", |_| {
+        RespostaPrevisao::Escolha(2)
+    });
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    frames(&mut prof, &ctx, 2);
+    assert_eq!(
+        prof.aula.as_ref().unwrap().aula.votos["gargalo"].votacoes[1],
+        vec![5, 22, 3]
+    );
+    frames(&mut aluno, &ctx_aluno, 2);
+
+    // The run and the confrontation: the class file brings the right answer, and the
+    // student sees it beside the own vote.
+    assert!(prof.aula.as_mut().unwrap().avancar());
+    frames(&mut prof, &ctx, 4);
+    aluno.ler_aula();
+    assert!(aluno.voto.sessao.as_ref().unwrap().gabarito.is_empty());
+    assert!(prof.aula.as_mut().unwrap().avancar());
+    assert_eq!(prof.aula.as_ref().unwrap().passo(), Passo::Confronto);
+    frames(&mut prof, &ctx, 3);
+    aluno.ler_aula();
+    {
+        let s = aluno.voto.sessao.as_ref().unwrap();
+        let g = &s.gabarito["gargalo"];
+        assert_eq!(g.opcao, Some(1));
+        let c = aluno.voto.cedula.as_ref().unwrap();
+        assert!(g.acertou(c.voto("gargalo", 1).unwrap()));
+    }
+    frames(&mut aluno, &ctx_aluno, 2);
+    // Nothing of the class goes to the progress or to the journal, of either of them.
+    assert!(aluno.perfil.diario().is_empty() && prof.perfil.diario().is_empty());
+    assert!(aluno.progresso.registro("ato1/furadeira").is_none());
+    assert!(!turma_dir.join("entregas").join("ra000").exists());
+
+    // The student closes and opens the app in the middle of the class: the votes sent
+    // are still there.
+    let mut de_novo = app_em(&dir.path().join("aluno"));
+    de_novo.tela = Tela::Mapa;
+    de_novo.ler_aula();
+    assert_eq!(
+        de_novo
+            .voto
+            .cedula
+            .as_ref()
+            .and_then(|c| c.voto("gargalo", 1)),
+        Some(RespostaPrevisao::Escolha(1))
+    );
+
+    // Back to typed hands: the class file goes, the counts stay.
+    prof.aula.as_mut().unwrap().desligar_app();
+    frames(&mut prof, &ctx, 2);
+    assert!(!sessao.exists());
+    assert_eq!(
+        prof.aula.as_ref().unwrap().aula.votos["gargalo"].votacoes,
+        vec![vec![14, 10, 6], vec![5, 22, 3]]
+    );
+    aluno.ler_aula();
+    assert!(aluno.voto.sessao.is_none() && aluno.voto.cedula.is_none());
+    frames(&mut aluno, &ctx_aluno, 2);
+    assert_eq!(aluno.tela, Tela::Voto);
+
+    // Leaving the class mode with the votes on also ends the class in the folder.
+    assert!(prof.votos_pelo_app(&turma_dir));
+    frames(&mut prof, &ctx, 2);
+    assert!(sessao.exists());
+    prof.sair_da_aula();
+    assert!(!sessao.exists());
+
+    // A number as the prediction: each app sends a guess, and the one in the middle is
+    // the prediction of the class.
+    let p = prof.pacote.clone().unwrap();
+    let celula = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/celula")
+        .unwrap();
+    assert!(prof.abrir_aula(celula));
+    assert!(prof.votos_pelo_app(&turma_dir));
+    prof.aula.as_mut().unwrap().ir(Passo::Previsao);
+    frames(&mut prof, &ctx, 2);
+    aluno.ler_aula();
+    assert!(!aluno.votar("ocupacao", RespostaPrevisao::Escolha(0)));
+    assert!(aluno.votar("ocupacao", RespostaPrevisao::Valor(0.7)));
+    frames(&mut aluno, &ctx_aluno, 2);
+    outros_votam(&turma_dir, 1..30, "ocupacao", |i| {
+        RespostaPrevisao::Valor(0.40 + 0.02 * i as f64)
+    });
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    frames(&mut prof, &ctx, 2);
+    {
+        let v = &prof.aula.as_ref().unwrap().aula.votos["ocupacao"];
+        assert_eq!(v.palpites.len(), 30);
+        assert_eq!(
+            prof.missao
+                .as_ref()
+                .unwrap()
+                .tentativa
+                .previsoes
+                .get("ocupacao"),
+            Some(&RespostaPrevisao::Valor(v.mediana().unwrap()))
+        );
+    }
+    prof.aula.as_mut().unwrap().ir(Passo::Confronto);
+    frames(&mut prof, &ctx, 4);
+    aluno.ler_aula();
+    assert!(
+        aluno.voto.sessao.as_ref().unwrap().gabarito["ocupacao"]
+            .opcao
+            .is_none()
+    );
+    frames(&mut aluno, &ctx_aluno, 2);
+
+    // A class the teacher left open (the app was closed in the middle) is over for the
+    // student after some hours.
+    let mut tarde = App::com(
+        Perfil::em(&dir.path().join("aluno")),
+        Arc::new(NaHora),
+        || 1_800_000_000_000 + utsim_ensino_core::aula::VALIDADE_MS,
+    );
+    tarde.tela = Tela::Mapa;
+    tarde.ler_aula();
+    assert!(tarde.voto.sessao.is_none());
+    // The app of the teacher closes with the class on: the class file goes with it.
+    drop(prof);
+    assert!(!sessao.exists());
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

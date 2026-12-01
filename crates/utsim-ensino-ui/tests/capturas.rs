@@ -467,6 +467,169 @@ fn telas_do_modo_aula() {
 }
 
 #[test]
+fn telas_do_voto_pelo_app() {
+    use utsim_ensino_core::aula::{Cedula, Passo};
+    use utsim_ensino_store::pasta::PastaTurma;
+    let dir = tempfile::tempdir().unwrap();
+    let turma_dir = dir.path().join("turma");
+    let csv: String = std::iter::once("nome;registro".to_string())
+        .chain((0..30).map(|i| format!("Aluno {i:02};ra{i:03}")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let alunos = utsim_ensino_core::turma::importar_alunos(&csv).unwrap();
+    criar_turma(&turma_dir, "PCP", "2027-1", "aula", "", &alunos).unwrap();
+    let pasta = PastaTurma {
+        dir: turma_dir.clone(),
+    };
+    // Students `alunos` answer `voto(i)` in the vote that is open.
+    let votam = |alunos: std::ops::Range<usize>, voto: &dyn Fn(usize) -> usize| {
+        let s = pasta.aula().unwrap().unwrap();
+        for i in alunos {
+            let registro = format!("ra{i:03}");
+            let mut c = pasta
+                .cedula(&s.id, &registro)
+                .unwrap_or_else(|| Cedula::nova(&s.id, &registro));
+            c.votar(
+                "gargalo",
+                s.perguntas[0].votacao,
+                RespostaPrevisao::Escolha(voto(i)),
+            );
+            pasta.votar(&c).unwrap();
+        }
+    };
+    let primeira = |i: usize| {
+        if i < 14 {
+            0
+        } else if i < 24 {
+            1
+        } else {
+            2
+        }
+    };
+    let segunda = |i: usize| {
+        if i < 6 {
+            0
+        } else if i < 27 {
+            1
+        } else {
+            2
+        }
+    };
+
+    let mut aluno = App::com(
+        Perfil::em(&dir.path().join("aluno")),
+        Arc::new(NaHora),
+        || 0,
+    );
+    aluno.salvar_identidade("Ana Souza", "ra000", "ana");
+    let c = utsim_ensino_store::arquivos::Convite::ler(&turma_dir.join("convite.utsc")).unwrap();
+    aluno.config.turma = Some(utsim_ensino_store::perfil::Vinculo {
+        convite: c,
+        pasta: Some(turma_dir.clone()),
+    });
+    let mut cap_aluno = Captura::new(Context::default(), vec2(1180.0, 800.0));
+
+    let mut prof = App::com(Perfil::em(&dir.path().join("prof")), Arc::new(NaHora), || 0);
+    prof.salvar_identidade("Prof. Lima", "prof01", "prof");
+    prof.config.professor = true;
+    prof.config.turmas_professor = vec![turma_dir.clone()];
+    let mut cap = Captura::new(Context::default(), vec2(1920.0, 1080.0));
+    assert!(prof.abrir_aula(0));
+    assert!(prof.votos_pelo_app(&turma_dir));
+    prof.aula.as_mut().unwrap().avancar();
+    let img = cap.imagem(3, |ui| prof.draw(ui));
+    salvar(&img, "i1_aula_votos_pelo_app_sem_votos");
+
+    // The student: the band over the map, then the questions.
+    aluno.ler_aula();
+    let img = cap_aluno.imagem(3, |ui| aluno.draw(ui));
+    salvar(&img, "i2_aluno_faixa_da_aula");
+    assert!(distintas(&img) > 10);
+    aluno.tela = Tela::Voto;
+    let img = cap_aluno.imagem(3, |ui| aluno.draw(ui));
+    salvar(&img, "i3_aluno_vota");
+    assert!(aluno.votar("gargalo", RespostaPrevisao::Escolha(0)));
+    let img = cap_aluno.imagem(3, |ui| aluno.draw(ui));
+    salvar(&img, "i4_aluno_votou");
+
+    // The projector with 23 of the 30 votes, then with all of them.
+    votam(1..23, &primeira);
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    let img = cap.imagem(3, |ui| prof.draw(ui));
+    salvar(&img, "i5_aula_23_de_30_votos");
+    votam(23..30, &primeira);
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    let img = cap.imagem(3, |ui| prof.draw(ui));
+    salvar(&img, "i6_aula_30_votos");
+    assert_eq!(
+        prof.aula.as_ref().unwrap().aula.votos["gargalo"].votacoes,
+        vec![vec![14, 10, 6]]
+    );
+
+    // The second vote, after the talk in pairs.
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .aula
+        .votos
+        .get_mut("gargalo")
+        .unwrap()
+        .votar_de_novo();
+    let _ = cap.imagem(2, |ui| prof.draw(ui));
+    aluno.ler_aula();
+    let img = cap_aluno.imagem(3, |ui| aluno.draw(ui));
+    salvar(&img, "i7_aluno_segunda_votacao");
+    assert!(aluno.votar("gargalo", RespostaPrevisao::Escolha(1)));
+    votam(1..30, &segunda);
+    prof.aula
+        .as_mut()
+        .unwrap()
+        .ao_vivo
+        .as_mut()
+        .unwrap()
+        .reler();
+    let img = cap.imagem(3, |ui| prof.draw(ui));
+    salvar(&img, "i8_aula_segunda_votacao_pelo_app");
+    // The same on a projector of 1280 by 720.
+    cap.size = vec2(1280.0, 720.0);
+    let img = cap.imagem(3, |ui| prof.draw(ui));
+    salvar(&img, "i8b_aula_segunda_votacao_pelo_app_1280");
+    cap.size = vec2(1920.0, 1080.0);
+
+    // The votes closed, then the confrontation on the screen of the student.
+    prof.aula.as_mut().unwrap().avancar();
+    prof.missao
+        .as_mut()
+        .unwrap()
+        .tentativa
+        .decisoes
+        .insert("furacao".into(), 2.0);
+    let _ = cap.imagem(3, |ui| prof.draw(ui));
+    aluno.ler_aula();
+    let img = cap_aluno.imagem(3, |ui| aluno.draw(ui));
+    salvar(&img, "i9_aluno_votacao_fechada");
+    prof.aula.as_mut().unwrap().ir(Passo::Confronto);
+    let img = cap.imagem(5, |ui| prof.draw(ui));
+    salvar(&img, "i10_aula_confronto_com_votos_do_app");
+    aluno.ler_aula();
+    let img = cap_aluno.imagem(3, |ui| aluno.draw(ui));
+    salvar(&img, "i11_aluno_confronto");
+    assert!(distintas(&img) > 10);
+}
+
+#[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);

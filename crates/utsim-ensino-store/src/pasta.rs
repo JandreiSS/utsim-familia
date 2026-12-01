@@ -9,10 +9,13 @@
 //!   aluno.json                  name, record and public key
 //!   <missao>/<sequencia>.json   one signed attempt per file (append only)
 //! correcao/                     grades and reports (teacher only)
+//! aula/sessao.json              the class being led now (teacher writes, students read)
+//! aula/votos/<registro>.json    the votes of one student in that class (student writes)
 //! ```
 
 use std::path::{Path, PathBuf};
 
+use utsim_ensino_core::aula::{Cedula, FORMATO_AO_VIVO, Sessao};
 use utsim_ensino_core::pacote::Arquivos;
 use utsim_ensino_core::turma::{
     Aluno, FORMATO_TURMA, Turma, alunos_csv, importar_alunos, registro_valido,
@@ -225,6 +228,92 @@ impl PastaTurma {
         (out, avisos)
     }
 
+    fn arquivo_da_aula(&self) -> PathBuf {
+        self.dir.join("aula").join("sessao.json")
+    }
+
+    /// Teacher side: tells the apps of the students what the class is being asked
+    /// (`aula/sessao.json`), and makes room for their votes.
+    pub fn abrir_aula(&self, s: &Sessao) -> Result<PathBuf> {
+        std::fs::create_dir_all(self.dir.join("aula").join("votos"))?;
+        let path = self.arquivo_da_aula();
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(s).map_err(|e| Erro::Invalido(e.to_string()))?,
+        )?;
+        Ok(path)
+    }
+
+    /// The class being led now: `Ok(None)` when there is none, an error when the file is
+    /// there but cannot be read (still being written, or half synced).
+    pub fn aula(&self) -> Result<Option<Sessao>> {
+        let path = self.arquivo_da_aula();
+        if !path.exists() {
+            return Ok(None);
+        }
+        let s: Sessao = serde_json::from_str(&std::fs::read_to_string(&path)?)
+            .map_err(|e| Erro::Invalido(format!("aula/sessao.json: {e}")))?;
+        Ok(Some(s))
+    }
+
+    /// Teacher side: ends class `id` (another class opened in the folder meanwhile is
+    /// left alone). The votes stay until each student votes in the next class.
+    pub fn fechar_aula(&self, id: &str) -> Result<()> {
+        if let Ok(Some(s)) = self.aula()
+            && s.id != id
+        {
+            return Ok(());
+        }
+        match std::fs::remove_file(self.arquivo_da_aula()) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Student side: writes the votes of the student (`aula/votos/<registro>.json`, the
+    /// whole ballot each time).
+    pub fn votar(&self, c: &Cedula) -> Result<PathBuf> {
+        if !registro_valido(&c.aluno) {
+            return Err(Erro::Invalido(format!("registro '{}' inválido", c.aluno)));
+        }
+        let dir = self.dir.join("aula").join("votos");
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{}.json", c.aluno));
+        std::fs::write(
+            &path,
+            serde_json::to_string(c).map_err(|e| Erro::Invalido(e.to_string()))?,
+        )?;
+        Ok(path)
+    }
+
+    /// The ballot of one student, when it is of class `sessao`.
+    pub fn cedula(&self, sessao: &str, registro: &str) -> Option<Cedula> {
+        if !registro_valido(registro) {
+            return None;
+        }
+        let path = self
+            .dir
+            .join("aula")
+            .join("votos")
+            .join(format!("{registro}.json"));
+        ler_cedula(&path, sessao)
+    }
+
+    /// Teacher side: the ballots of class `sessao`, one per student, in the order of the
+    /// records. A file of another class, half written, or under a name that is not the
+    /// record inside it is left out (it is read again in the next round).
+    pub fn cedulas(&self, sessao: &str) -> Vec<Cedula> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(self.dir.join("aula").join("votos"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        files.sort();
+        files.iter().filter_map(|f| ler_cedula(f, sessao)).collect()
+    }
+
     /// Writes a file under `correcao/`.
     pub fn gravar_correcao(&self, nome: &str, bytes: &[u8]) -> Result<PathBuf> {
         let dir = self.dir.join("correcao");
@@ -233,6 +322,12 @@ impl PastaTurma {
         std::fs::write(&path, bytes)?;
         Ok(path)
     }
+}
+
+fn ler_cedula(path: &Path, sessao: &str) -> Option<Cedula> {
+    let c: Cedula = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let nome = path.file_stem()?.to_string_lossy();
+    (c.formato <= FORMATO_AO_VIVO && c.sessao == sessao && c.aluno == nome).then_some(c)
 }
 
 /// Every `.utsr` in `dir` (offline deliveries), plus the files that could not be read.

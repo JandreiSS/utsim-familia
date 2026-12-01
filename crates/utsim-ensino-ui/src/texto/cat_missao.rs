@@ -147,6 +147,25 @@ textos! {
     aula_guardar_votos;
     aula_guardar_votos_dica;
     aula_nada_gravado;
+    aula_app;
+    aula_app_dica;
+    aula_app_ligado;
+    aula_app_ligado_dica;
+    aula_app_votem;
+    voto_titulo;
+    voto_votar;
+    voto_ver;
+    voto_aberta;
+    voto_fechada;
+    voto_confronto;
+    voto_segunda;
+    voto_enviar;
+    voto_numero_invalido;
+    voto_acertou;
+    voto_nao_bateu;
+    voto_sem_aula;
+    voto_voltar;
+    voto_nao_conta;
     cena_previsao_turma;
     cena_previsao_turma_certa;
 }
@@ -230,4 +249,12 @@ modelos! {
     aula_palpite_do_meio(n, meio);
     aula_votos_guardados(arquivo);
     aula_votos_erro(erro);
+    aula_app_recebidos(n, total, faltam);
+    aula_app_recebidos_sem_lista(n);
+    aula_app_erro(erro);
+    voto_faixa(missao);
+    voto_primeiro(resposta);
+    voto_enviado(resposta);
+    voto_certa(resposta);
+    voto_erro(erro);
 }

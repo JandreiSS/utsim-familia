@@ -216,6 +216,16 @@ O professor envia um convite (`.utsc`). Na aba **Turma**, o aluno indica o convi
 
 Cada tentativa é assinada com a chave do aluno, criada no primeiro uso, e encadeada à anterior. A entrega leva as decisões e as respostas, não a nota: o professor simula de novo. A assinatura e a cadeia são as mesmas do UTSim LSS. Elas revelam um arquivo alterado, uma tentativa que falta no meio ou um diário restaurado de uma cópia antiga, mas não impedem a edição e não valem como assinatura digital com validade jurídica.
 
+### Aula ao vivo
+
+Quando o professor conduz uma missão no modo aula e liga os votos pelo app, o app de quem entrou na turma pela pasta mostra, no alto da janela, a faixa "Aula ao vivo" com o nome da missão. O botão "Votar" abre as perguntas.
+
+- Com a votação aberta, um clique numa opção envia o voto. Dá para mudar enquanto a votação estiver aberta. Quando a resposta é um número, o aluno digita e clica em "Enviar".
+- Na segunda votação, depois da conversa com o colega, a tela mostra o primeiro voto e pede o voto de novo.
+- Com a votação fechada, a tela mostra o voto enviado. Depois da rodada, mostra a resposta certa e diz se a previsão bateu.
+
+O voto não vale nota, não entra no progresso nem no diário e não muda a missão do próprio aluno. A faixa não aparece durante uma prova. O app relê a pasta a cada três segundos.
+
 ### Programa Lean Seis Sigma da empresa
 
 Quem está num programa Lean Seis Sigma no UTSim LSS pode ligar o Ensino a ele. Na aba Turma, o aluno indica a pasta do programa e clica em "Ligar". O app usa a identidade do UTSim LSS do mesmo computador e confere se a pessoa está no cadastro do programa. Depois disso, cada missão resolvida registra "praticou" no mapa de competências do aluno, nas ferramentas que o pacote liga aos conceitos da missão. Na campanha são estas: CTQ (voc_ctq), MSA, capacidade, DOE, carta de controle (cep) e, pelo lead time, WIP e takt, VSM. A evidência traz o pacote, a missão e a melhor nota. "Registrar as missões já resolvidas" envia as anteriores, e uma entrada que já está lá não se repete. As provas não registram nada. O nível "demonstrou" continua sendo dado só pelo master black belt.
@@ -247,9 +257,10 @@ convite.utsc           convite para os alunos
 pacotes/campanha.utse  a campanha publicada
 entregas/<registro>/   uma pasta por aluno, com as tentativas assinadas
 correcao/              notas exportadas (só professor)
+aula/                  a aula ao vivo e os votos dos alunos (criada no primeiro uso)
 ```
 
-No Drive, compartilhe a pasta da turma com os alunos. A pasta `entregas/<registro>` de cada aluno deve ficar compartilhada só com ele e o professor. O app não usa a API do Drive, só lê e grava arquivos na pasta sincronizada.
+No Drive, compartilhe a pasta da turma com os alunos. A pasta `entregas/<registro>` de cada aluno deve ficar compartilhada só com ele e o professor. A pasta `aula/`, usada pelos votos do modo aula, precisa aceitar gravação de todos os alunos. O app não usa a API do Drive, só lê e grava arquivos na pasta sincronizada.
 
 ### Corrigir
 
@@ -281,7 +292,22 @@ A opção mais votada da última votação vale como a previsão da turma e apar
 
 Nada do que se faz no modo aula vai para o progresso nem para o diário do professor, e nenhuma nota é mostrada. "Guardar os votos", no confronto, acrescenta os votos da aula ao arquivo `aulas/votos.csv` da pasta do perfil, uma linha por opção (data, pacote, missão, pergunta, resposta, se é a certa e as mãos de cada votação). O arquivo junta todas as aulas dadas naquele computador, para comparar turmas.
 
-Os alunos ainda não votam pelo próprio app: nesta versão a contagem é do professor.
+#### Votos pelo app dos alunos
+
+Em vez de contar as mãos, o professor pode receber os votos dos apps dos alunos. Não há servidor: os votos viajam por arquivos na pasta da turma.
+
+1. A turma precisa de uma pasta compartilhada (seção "Criar a turma"), aberta pelo menos uma vez no painel do professor, e os alunos precisam ter entrado na turma indicando essa pasta.
+2. No modo aula, o botão "Votos pelo app" fica no alto, ao lado de "Anterior". Com mais de uma turma, ele pede a pasta. O botão só aparece numa missão que tem previsão.
+3. Enquanto o passo da previsão está na tela, a votação fica aberta. A tela do professor relê a pasta a cada dois segundos, e as barras se enchem sozinhas. Embaixo de cada pergunta aparece quantos votos chegaram e, com a lista de alunos, quantos faltam ("Votos pelo app: 23 de 30. Faltam: 7.").
+4. "Votar de novo" abre a segunda votação nos apps também. A primeira contagem fica como estava.
+5. Ao sair do passo da previsão, a votação fecha. Um voto que chegar depois não é contado. Voltar ao passo da previsão abre a votação outra vez.
+6. No confronto, o app de cada aluno recebe a resposta certa.
+
+"Votos pelo app: ligado" volta à contagem digitada, e os votos já recebidos ficam. Sair do modo aula ou fechar o app encerra a aula na pasta. Se o app do professor for interrompido sem sair, os apps dos alunos deixam de mostrar a aula depois de quatro horas.
+
+Numa pasta de rede do laboratório, o voto chega quase na hora. Numa pasta sincronizada pela internet (Google Drive para computador), cada voto pode levar de alguns segundos a um minuto: vale esperar o contador antes de seguir.
+
+Os arquivos ficam em `aula/` na pasta da turma: `aula/sessao.json` (o que está sendo perguntado, gravado pelo app do professor) e `aula/votos/<registro>.json` (as respostas de um aluno). A pasta `aula/` precisa aceitar gravação de todos os alunos. Os votos não são assinados e não valem nota. A tela do professor mostra só a contagem, mas o arquivo de cada voto leva o registro do aluno, e quem tem acesso à pasta pode abri-lo.
 
 ### Desafio da turma e equipes
 

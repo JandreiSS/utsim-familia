@@ -10,16 +10,24 @@
 //! The mission itself is the same state of the mission screen (`crate::missao`), marked as
 //! led in class: its runs are kept nowhere. The steps and the votes are
 //! `utsim_ensino_core::aula`.
+//!
+//! The students may vote from their own apps instead ([`AoVivo`]): this screen writes what
+//! is being asked to the class folder and reads the folder again every few seconds, so the
+//! counts fill by themselves. The side of the student is `crate::voto`.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use egui::{
     Align2, Color32, CornerRadius, FontId, Key, Rect, RichText, Sense, Stroke, TextStyle, Ui, pos2,
     vec2,
 };
-use utsim_ensino_core::aula::{Aula, Passo, Pergunta, Votos, ler_palpites, passos, perguntas};
+use utsim_ensino_core::aula::{
+    Aula, Passo, Pergunta, Sessao, Votos, ler_palpites, passos, perguntas, votantes,
+};
 use utsim_ensino_core::missao::Missao;
 use utsim_ensino_core::nota::fmt_num;
+use utsim_ensino_store::pasta::{PastaTurma, slug};
 
 use crate::grafico::cor_da_serie;
 use crate::missao::{AMARELO, VERDE, VERMELHO};
@@ -31,6 +39,61 @@ pub const ESCALA: f32 = 1.35;
 const MAX_MAOS: u32 = 999;
 /// The time zone of the date of the kept votes (Brasília), as in the exams.
 const FUSO_MIN: i32 = -180;
+/// How often the class folder is read again for the votes of the apps, in seconds.
+const INTERVALO: f64 = 2.0;
+
+/// The votes of the class coming from the apps of the students, by the class folder. While
+/// it lives, `aula/sessao.json` of the folder tells the apps what is being asked; when it
+/// goes (the teacher turns it off, leaves the class or closes the app), the file goes too.
+pub struct AoVivo {
+    /// The class folder.
+    pub pasta: PathBuf,
+    /// What tells this class from the one before in the same folder.
+    pub id: String,
+    /// When it was opened (ms).
+    pub inicio: i64,
+    /// What the apps of the students read now (written again only when it changes).
+    pub publicada: Option<Sessao>,
+    /// The students in the list of the class (0 without a list).
+    pub esperados: usize,
+    /// The students who sent some vote in this class.
+    pub votaram: usize,
+    /// Why the folder could not be written.
+    pub erro: Option<String>,
+    /// When the folder was read last, in seconds of the screen.
+    lida: Option<f64>,
+}
+
+impl AoVivo {
+    /// Opens the votes of mission `missao` in class folder `pasta`.
+    pub fn abrir(pasta: &Path, agora: i64, missao: &Missao) -> Result<AoVivo, String> {
+        let p = PastaTurma::abrir(pasta).map_err(|e| e.to_string())?;
+        Ok(AoVivo {
+            pasta: pasta.to_path_buf(),
+            id: format!("{agora}-{}", slug(&missao.id)),
+            inicio: agora,
+            publicada: None,
+            esperados: p.alunos().map_or(0, |a| a.len()),
+            votaram: 0,
+            erro: None,
+            lida: None,
+        })
+    }
+
+    /// Reads the folder again in the next frame, without waiting.
+    pub fn reler(&mut self) {
+        self.lida = None;
+    }
+}
+
+impl Drop for AoVivo {
+    fn drop(&mut self) {
+        let _ = PastaTurma {
+            dir: self.pasta.clone(),
+        }
+        .fechar_aula(&self.id);
+    }
+}
 
 /// The class being led: where it is and what it voted.
 pub struct EstadoAula {
@@ -45,6 +108,10 @@ pub struct EstadoAula {
     pub aviso: Option<String>,
     /// The votes on the screen are already kept in the file.
     pub guardada: bool,
+    /// The votes come from the apps of the students, by the class folder.
+    pub ao_vivo: Option<AoVivo>,
+    /// Why the votes of the apps could not be opened.
+    pub erro_ao_vivo: Option<String>,
 }
 
 impl EstadoAula {
@@ -56,7 +123,89 @@ impl EstadoAula {
             palpites: BTreeMap::new(),
             aviso: None,
             guardada: false,
+            ao_vivo: None,
+            erro_ao_vivo: None,
         }
+    }
+
+    /// Starts to take the votes from the apps of the students, by class folder `pasta`
+    /// (in place of the hands typed by the teacher).
+    pub fn ligar_app(&mut self, pasta: &Path, agora: i64, missao: &Missao) -> bool {
+        match AoVivo::abrir(pasta, agora, missao) {
+            Ok(v) => {
+                self.ao_vivo = Some(v);
+                self.erro_ao_vivo = None;
+                true
+            }
+            Err(e) => {
+                self.ao_vivo = None;
+                self.erro_ao_vivo = Some(texto::f(texto::aula_app_erro(), &[&e]));
+                false
+            }
+        }
+    }
+
+    /// Back to the hands typed by the teacher. The votes already counted stay.
+    pub fn desligar_app(&mut self) {
+        self.ao_vivo = None;
+        self.erro_ao_vivo = None;
+    }
+
+    /// Tells the apps of the students where the class is (when it changed) and, in the
+    /// prediction step, counts their votes (every few seconds; `agora` in seconds of the
+    /// screen). Answers whether some count changed.
+    pub fn sincronizar(
+        &mut self,
+        agora: f64,
+        pacote: &str,
+        titulo: &str,
+        missao: &Missao,
+        resultado: Option<&utsim_ensino_core::nota::Resultado>,
+    ) -> bool {
+        let passo = self.passo();
+        let Some(v) = self.ao_vivo.as_mut() else {
+            return false;
+        };
+        let hora = v.lida.is_none_or(|t| agora - t >= INTERVALO);
+        let pasta = PastaTurma {
+            dir: v.pasta.clone(),
+        };
+        let s = Sessao::montar(
+            &v.id,
+            v.inicio,
+            pacote,
+            titulo,
+            missao,
+            &self.aula,
+            passo == Passo::Previsao,
+            resultado.filter(|_| passo == Passo::Confronto),
+        );
+        // A change goes out at once; after a failure, again at each reading.
+        if v.publicada.as_ref() != Some(&s) && (v.erro.is_none() || hora) {
+            match pasta.abrir_aula(&s) {
+                Ok(_) => {
+                    v.publicada = Some(s);
+                    v.erro = None;
+                }
+                Err(e) => v.erro = Some(texto::f(texto::aula_app_erro(), &[&e])),
+            }
+        }
+        let mut mudou = false;
+        if hora {
+            // The votes are counted only while they are open: a vote that arrives after
+            // the class moved on does not change a prediction already confronted.
+            if passo == Passo::Previsao {
+                let cedulas = pasta.cedulas(&v.id);
+                v.votaram = votantes(&v.id, &cedulas);
+                mudou = self.aula.receber(missao, &v.id, &cedulas);
+            }
+            v.lida = Some(agora);
+        }
+        if mudou {
+            self.guardada = false;
+            self.aviso = None;
+        }
+        mudou
     }
 
     pub fn passo(&self) -> Passo {
@@ -143,6 +292,14 @@ pub fn tela_aula(app: &mut App, ui: &mut Ui) {
         .unwrap_or_default();
     let executor = app.executor.clone();
     let ctx = ui.ctx().clone();
+    let relogio = app.relogio;
+    // The class folders of the teacher, for the votes of the apps of the students.
+    let pastas: Vec<PathBuf> = if estado.passos.contains(&Passo::Previsao) {
+        app.config.turmas_professor.clone()
+    } else {
+        Vec::new()
+    };
+    let (mut ligar, mut desligar) = (None, false);
 
     // The header: the way out, the mission, and the step with its two buttons.
     let mut sair = false;
@@ -186,8 +343,57 @@ pub fn tela_aula(app: &mut App, ui: &mut Ui) {
             {
                 tras = true;
             }
+            // The votes of the apps of the students, by a class folder of the teacher.
+            if estado.ao_vivo.is_some() {
+                if ui
+                    .selectable_label(true, texto::aula_app_ligado())
+                    .on_hover_text(texto::aula_app_ligado_dica())
+                    .clicked()
+                {
+                    desligar = true;
+                }
+            } else if let [unica] = pastas.as_slice() {
+                if ui
+                    .selectable_label(false, texto::aula_app())
+                    .on_hover_text(texto::aula_app_dica())
+                    .clicked()
+                {
+                    ligar = Some(unica.clone());
+                }
+            } else if !pastas.is_empty() {
+                ui.menu_button(texto::aula_app(), |ui| {
+                    for p in &pastas {
+                        let nome = p.file_name().map_or_else(
+                            || p.display().to_string(),
+                            |n| n.to_string_lossy().into(),
+                        );
+                        if ui
+                            .button(nome)
+                            .on_hover_text(p.display().to_string())
+                            .clicked()
+                        {
+                            ligar = Some(p.clone());
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(texto::aula_app_dica());
+            }
         });
     });
+    if desligar {
+        estado.desligar_app();
+    } else if let Some(p) = ligar {
+        estado.ligar_app(&p, relogio(), missao);
+    }
+    let erro_app = estado
+        .erro_ao_vivo
+        .clone()
+        .or_else(|| estado.ao_vivo.as_ref().and_then(|v| v.erro.clone()));
+    if let Some(e) = erro_app {
+        ui.colored_label(crate::AVISO, e);
+    }
     let mut ir = None;
     ui.horizontal_wrapped(|ui| {
         for (i, p) in estado.passos.iter().enumerate() {
@@ -220,6 +426,21 @@ pub fn tela_aula(app: &mut App, ui: &mut Ui) {
     let passo = estado.passo();
     m.previsao_travada = passo > Passo::Previsao;
     m.cena_trancada = passo != Passo::Decisao;
+    // With the votes of the apps, the folder tells the students where the class is and
+    // brings their votes.
+    if estado.ao_vivo.is_some() {
+        let titulo = format!("{} {}", numero_missao(&pacote, m.indice), missao.titulo);
+        estado.sincronizar(
+            ui.input(|i| i.time),
+            &pacote.pacote.id,
+            &titulo,
+            missao,
+            m.resultado.as_ref(),
+        );
+        if passo == Passo::Previsao {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(INTERVALO));
+        }
+    }
     m.tentativa.previsoes = estado.aula.previsao_da_turma(missao);
     // From the run on, the decision of the class is run once (again when it changed).
     if passo >= Passo::Rodada
@@ -252,8 +473,18 @@ pub fn tela_aula(app: &mut App, ui: &mut Ui) {
             }
             Passo::Previsao => {
                 // What to do, until the first hands are typed (the room is for the votes).
+                // With the votes of the apps: how many students the class has (0 without
+                // a list), and the counts are not typed.
+                let pelo_app = estado.ao_vivo.as_ref().map(|v| v.esperados);
                 if !estado.aula.tem_votos() {
-                    ui.label(RichText::new(texto::aula_prevejam()).weak());
+                    ui.label(
+                        RichText::new(if pelo_app.is_some() {
+                            texto::aula_app_votem()
+                        } else {
+                            texto::aula_prevejam()
+                        })
+                        .weak(),
+                    );
                 }
                 for p in perguntas(missao) {
                     titulo(ui, &p.texto);
@@ -263,9 +494,19 @@ pub fn tela_aula(app: &mut App, ui: &mut Ui) {
                         .entry(p.id.clone())
                         .or_insert_with(|| Votos::nova(p.opcoes.len()));
                     let mudou = if p.opcoes.is_empty() {
-                        palpites(ui, &p, v, estado.palpites.entry(p.id.clone()).or_default())
+                        let mudou = palpites(
+                            ui,
+                            &p,
+                            v,
+                            estado.palpites.entry(p.id.clone()).or_default(),
+                            pelo_app.is_none(),
+                        );
+                        if let Some(esperados) = pelo_app {
+                            ui.label(recebidos(v.palpites.len(), esperados));
+                        }
+                        mudou
                     } else {
-                        let mut mudou = votacao(ui, &p, v, None, true);
+                        let mut mudou = votacao(ui, &p, v, None, pelo_app.is_none());
                         ui.horizontal_wrapped(|ui| {
                             if v.votacoes.len() < 2 {
                                 if ui
@@ -282,7 +523,15 @@ pub fn tela_aula(app: &mut App, ui: &mut Ui) {
                                 v.apagar_segunda();
                                 mudou = true;
                             }
-                            ui.label(RichText::new(maos(v)).weak());
+                            match pelo_app {
+                                Some(esperados) => {
+                                    let n = v.total(v.votacoes.len().saturating_sub(1));
+                                    ui.label(recebidos(n as usize, esperados));
+                                }
+                                None => {
+                                    ui.label(RichText::new(maos(v)).weak());
+                                }
+                            }
                         });
                         if v.empate() {
                             ui.colored_label(AMARELO, texto::aula_empate());
@@ -467,6 +716,19 @@ fn rodando(ui: &mut Ui, m: &mut crate::missao::EstadoMissao) -> bool {
     m.resultado.is_none()
 }
 
+/// The votes that came from the apps in the open vote and, with the list of the class,
+/// how many are still to come.
+fn recebidos(n: usize, esperados: usize) -> String {
+    if esperados == 0 {
+        texto::f(texto::aula_app_recebidos_sem_lista(), &[&n])
+    } else {
+        texto::f(
+            texto::aula_app_recebidos(),
+            &[&n, &esperados, &esperados.saturating_sub(n)],
+        )
+    }
+}
+
 /// The hands counted in each vote, in one line.
 fn maos(v: &Votos) -> String {
     (0..v.votacoes.len())
@@ -500,26 +762,29 @@ fn acertos(ui: &mut Ui, v: &Votos, certa: usize) {
     }
 }
 
-/// The guesses of a number: the field, how many were read and the one in the middle.
-fn palpites(ui: &mut Ui, p: &Pergunta, v: &mut Votos, digitado: &mut String) -> bool {
+/// The guesses of a number: the field (when the teacher types them, `editar`), how many
+/// were read and the one in the middle.
+fn palpites(ui: &mut Ui, p: &Pergunta, v: &mut Votos, digitado: &mut String, editar: bool) -> bool {
     let mut mudou = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.label(texto::aula_palpites());
-        if ui
-            .add(
-                egui::TextEdit::singleline(digitado)
-                    .desired_width(corpo(ui) * 18.0)
-                    .hint_text("12; 15; 20"),
-            )
-            .changed()
-        {
-            v.palpites = ler_palpites(digitado);
-            mudou = true;
-        }
-        if !p.unidade.is_empty() {
-            ui.label(&p.unidade);
-        }
-    });
+    if editar {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(texto::aula_palpites());
+            if ui
+                .add(
+                    egui::TextEdit::singleline(digitado)
+                        .desired_width(corpo(ui) * 18.0)
+                        .hint_text("12; 15; 20"),
+                )
+                .changed()
+            {
+                v.palpites = ler_palpites(digitado);
+                mudou = true;
+            }
+            if !p.unidade.is_empty() {
+                ui.label(&p.unidade);
+            }
+        });
+    }
     if let Some(meio) = v.mediana() {
         ui.label(
             RichText::new(texto::f(

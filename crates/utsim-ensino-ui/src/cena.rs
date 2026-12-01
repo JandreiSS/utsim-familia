@@ -293,10 +293,17 @@ fn etiqueta(
     let g = p.layout_no_wrap(t.to_string(), fonte_etiqueta(), Color32::WHITE);
     let altura = g.size().y + 7.0;
     let base = Rect::from_center_size(centro, vec2(largura.max(g.size().x + 14.0), altura));
+    // A free place near the centre, and not one cut by the upper or the lower edge of the
+    // scene (the tag of a prediction on a station at the foot of the picture).
+    let recorte = p.clip_rect();
     let lugar = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0]
         .iter()
         .map(|k| base.translate(vec2(0.0, k * (altura + 3.0))))
-        .find(|r| !ocupados.iter().any(|o| o.intersects(*r)))
+        .find(|r| {
+            r.top() >= recorte.top()
+                && r.bottom() <= recorte.bottom()
+                && !ocupados.iter().any(|o| o.intersects(*r))
+        })
         .unwrap_or(base);
     ocupados.push(lugar);
     let r = Rect::from_center_size(lugar.center(), g.size() + vec2(14.0, 7.0));

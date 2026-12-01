@@ -617,10 +617,36 @@ Sétima fase do Ensino dinâmico (2026-12-01): o professor conduz uma missão co
   decisão (`cena_trancada`). A letra cresce 1,35 vez.
 - **Votos guardados.** `Perfil::guardar_ata` acrescenta as linhas a `aulas/votos.csv` do perfil.
 - **Onde não entra.** Prova e missão de modelagem.
-- **Fica para o degrau 2:** os alunos votarem pelo próprio app, com um arquivo de voto na pasta
-  da turma que o app do professor relê. `Aula` e `Votos` já são serializáveis para isso.
 
-Ficam para decisão própria: os votos pela pasta da turma (ED7, degrau 2), o cronômetro na cena
+### 5.3.8 Votos pelo app dos alunos (ED7, degrau 2, feito)
+
+Segundo degrau do modo aula (2026-12-01): os alunos votam do próprio app, sem servidor, por
+arquivos na pasta da turma.
+
+- **Arquivos** (`utsim_ensino_core::aula`, formato 1). `Sessao` é o que o app do professor grava
+  em `aula/sessao.json`: a missão, as perguntas com o texto e as opções (o app do aluno não
+  precisa do pacote aberto), a votação aberta de cada pergunta, se a votação está aberta e, no
+  confronto, o gabarito. `Cedula` é o que o app do aluno grava em `aula/votos/<registro>.json`:
+  a resposta de cada pergunta em cada votação. Não são assinados. `Aula::receber` conta as
+  cédulas da sessão na votação aberta (uma por aluno) e `votantes` diz quantos votaram.
+- **Store.** `PastaTurma::{abrir_aula, aula, fechar_aula, votar, cedula, cedulas}`. Um
+  `sessao.json` pela metade é um erro, e não "sem aula": o app do aluno mantém o que tinha. Uma
+  cédula de outra sessão, pela metade ou com o nome diferente do registro fica de fora.
+- **Professor** (`utsim_ensino_ui::aula::AoVivo`, `EstadoAula::{ligar_app, desligar_app,
+  sincronizar}`, `App::votos_pelo_app`). A sessão é regravada só quando muda (passo, segunda
+  votação, gabarito). As cédulas são relidas a cada dois segundos, e só no passo da previsão: um
+  voto que chega depois não muda uma previsão já confrontada. `AoVivo` apaga o `sessao.json` ao
+  ser solto (desligar, sair do modo aula, trocar de pacote ou fechar o app).
+- **Aluno** (`utsim_ensino_ui::voto`, `Tela::Voto`, `App::{ler_aula, votar}`). O app de quem
+  entrou na turma pela pasta relê `aula/sessao.json` a cada três segundos, fora de prova. Uma
+  sessão com mais de quatro horas (`VALIDADE_MS`) é ignorada. A faixa no alto leva à tela das
+  perguntas. Cada resposta regrava a cédula inteira.
+- **O que não muda.** Nada vai para o progresso, o diário ou as entregas. A correção da turma
+  não lê `aula/`.
+- **Limite.** O atraso é o da sincronização da pasta. Rede local com conexão direta entre os
+  apps fica para depois de um piloto.
+
+Ficam para decisão própria: o cronômetro na cena
 para Tempos e Métodos (ED8), as paradas com pergunta durante a animação (ED9), o antes e depois
 em 3D (ED10), a montagem da linha por encaixe (ED11) e operar um turno ao vivo (ED12).
 

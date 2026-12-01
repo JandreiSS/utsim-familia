@@ -8,6 +8,7 @@
 //!   the sandbox;
 //! - [`vista2d`]: the animated schematic view;
 //! - [`turma`]: the student's class tab and the teacher's panel;
+//! - [`voto`]: the student's side of a class led by the teacher (the votes by the app);
 //! - [`texto`]: the text catalogue.
 
 mod abertura;
@@ -23,6 +24,7 @@ pub mod texto;
 pub mod trilha;
 pub mod turma;
 pub mod vista2d;
+pub mod voto;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -71,6 +73,8 @@ pub enum Tela {
     Missao,
     /// A mission led in class, on the projector (teacher).
     Aula,
+    /// The questions of the class the teacher is leading, to vote from this app (student).
+    Voto,
     Areia,
     Glossario,
     Turma,
@@ -93,6 +97,8 @@ pub struct App {
     pub aula: Option<aula::EstadoAula>,
     /// The mission picked in the map to lead in class.
     pub aula_missao: usize,
+    /// The class of the teacher the student is following, and the votes sent to it.
+    pub voto: voto::EstadoVoto,
     /// The student let the stage of the missions go: it scrolls with the page.
     pub palco_solto: bool,
     /// The height the stage of mission `.0` took in the last frame (see
@@ -207,6 +213,7 @@ impl App {
             missao: None,
             aula: None,
             aula_missao: 0,
+            voto: voto::EstadoVoto::default(),
             palco_solto: false,
             palco_altura: None,
             areia: None,
@@ -402,6 +409,17 @@ impl App {
         true
     }
 
+    /// In class mode, starts to take the votes from the apps of the students, by class
+    /// folder `pasta` (see [`aula::AoVivo`]). `false` when no class is being led or the
+    /// folder is not a class folder.
+    pub fn votos_pelo_app(&mut self, pasta: &Path) -> bool {
+        let agora = (self.relogio)();
+        let (Some(estado), Some(m)) = (self.aula.as_mut(), self.missao.as_ref()) else {
+            return false;
+        };
+        estado.ligar_app(pasta, agora, &m.missao().missao)
+    }
+
     /// Leaves the class mode, back to the map.
     pub fn sair_da_aula(&mut self) {
         self.aula = None;
@@ -453,6 +471,9 @@ impl App {
             .default_size(utsim_ui_tema::navegacao::LARGURA)
             .resizable(false)
             .show(ui, |ui| self.barra(ui));
+        // A class the teacher is leading now: the student votes from this app.
+        self.acompanhar_aula(ui);
+        self.faixa_da_aula(ui);
         if let Some(m) = self.mensagem.clone() {
             egui::Panel::bottom("mensagem").show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -482,6 +503,7 @@ impl App {
                     Tela::Professor => turma::tela_professor(self, ui),
                     Tela::Editor => editor::tela_editor(self, ui),
                     Tela::Ajustes => self.tela_ajustes(ui),
+                    Tela::Voto => voto::tela_voto(self, ui),
                     Tela::Identidade | Tela::Aula => {}
                 });
         });
@@ -561,7 +583,7 @@ impl App {
             linhas.push(format!("★ {}", self.progresso.estrelas()));
         }
         let mut atual = match self.tela {
-            Tela::Missao | Tela::Areia | Tela::Aula => Tela::Mapa,
+            Tela::Missao | Tela::Areia | Tela::Aula | Tela::Voto => Tela::Mapa,
             t => t,
         };
         let barra = Barra {
