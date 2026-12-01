@@ -1,4 +1,4 @@
-# Gêmeo digital (sombra e previsão)
+# Gêmeo digital (sombra, previsão e espelho)
 
 O gêmeo digital liga um modelo `.ron` aos dados da fábrica: lê sensores e CLPs por OPC UA,
 MQTT ou Sparkplug B, monta o **estado observado** da planta, calcula os KPIs reais em
@@ -10,7 +10,10 @@ simulação, e nada é escrito no equipamento. A **previsão** (com `--previsao`
 estado observado e roda replicações à frente para dizer o que deve acontecer nas próximas
 horas: a produção até o fim do turno, a chance de cumprir a meta, quando uma fila deve
 passar de um limite, e o que muda com mais um operador ou outra regra (seção
-[Previsão](#previsão)). O modo sincronizado (o modelo corrigido pelo real) vem depois.
+[Previsão](#previsão)). O **espelho** mostra a fábrica como ela está agora na vista 3D do
+UTSim 3D, com o estado de cada máquina, as filas e os contadores, e compara com o modelo
+(seção [Espelho](#espelho-a-fábrica-ao-vivo-na-vista-3d)). A calibração do modelo pelo
+real ainda não existe.
 
 ## Experimente com a fábrica sintética
 
@@ -210,6 +213,7 @@ computador acessa. As rotas da API:
 | `/api/gemeo` | relatório completo em JSON |
 | `/api/gemeo/estado` | o mesmo, com o estado observado como estado inicial |
 | `/api/gemeo/estado.ron` | o estado observado em `.ron` |
+| `/api/gemeo/espelho` | o estado da fábrica agora, para a vista 3D (seção [Espelho](#espelho-a-fábrica-ao-vivo-na-vista-3d)) |
 | `/gemeo/previsao` | a página da previsão (com `--previsao`) |
 | `/api/gemeo/previsao` | situação da previsão (ligada, próxima, na fila, erros) e a última previsão |
 | `/api/gemeo/previsoes` | todas as previsões guardadas (até 200) |
@@ -231,7 +235,12 @@ JSON por dia, `observacoes-AAAAMMDD.jsonl`, com **todas** as leituras recebidas:
 (ou a mais recente da pasta) e passa as mesmas leituras, na mesma ordem e nos mesmos
 instantes, pelo mesmo gêmeo: o relatório sai **idêntico** ao da sessão, sem rede e sem
 relógio. `--modelo` e `--config` trocam o modelo ou o arquivo do gêmeo gravados (com aviso
-quando diferem).
+quando diferem). Um modelo gravado com caminho relativo é procurado também ao lado da pasta
+das gravações, então uma gravação copiada para outro lugar junto com o modelo ainda o acha.
+
+`--velocidade 10` passa a gravação no ritmo em que ela aconteceu, 10 vezes mais rápido, em
+vez de tudo de uma vez: com `--espelho` e `--painel`, o UTSim 3D e o painel acompanham a
+reprodução como acompanhariam a fábrica, sem rede. O relatório no fim é o mesmo.
 
 **Pessoas.** Localização e identificação de pessoas são dados pessoais (LGPD). Com
 `anonymize_people: true` (padrão), os tags das regras com `person: true` e os tags que
@@ -390,6 +399,123 @@ utsim prever examples/turnos.ron --estado examples/estados/turnos_21h30.ron \
 Aqui a semente é a do modelo, sem mistura: a previsão repete, replicação a replicação, o
 `utsim run modelo.ron --estado estado.ron --stop H`.
 
+## Espelho: a fábrica ao vivo na vista 3D
+
+O **espelho** é o estado da fábrica agora, num arquivo pequeno que o gêmeo reescreve a cada
+200 ms. O UTSim 3D lê esse arquivo e mostra a planta real sobre a cena do modelo: cada
+máquina na cor do seu estado, as peças nas filas e estações, os contadores, e um selo que diz
+se os dados estão chegando.
+
+### Ligar
+
+```bash
+# Com a fábrica (aqui, a emulação): o espelho ao lado do modelo, com o nome que o UTSim 3D procura
+utsim emular examples/gemeo/linha_real.ron --velocidade 50
+utsim gemeo examples/gemeo/linha.ron --espelho examples/gemeo/linha.espelho.json
+
+# Sem fábrica e sem rede: a gravação de exemplo, 10 vezes mais rápido do que aconteceu
+utsim gemeo reproduzir examples/gemeo/gravacoes --velocidade 10 --espelho examples/gemeo/linha.espelho.json
+```
+
+No UTSim 3D, abra o mesmo modelo e escolha **Simulação › Gêmeo ao vivo (espelho)…**. O
+arquivo `<modelo>.espelho.json` ao lado do modelo é aberto direto; com outro nome, o
+programa pergunta qual arquivo ler. A vista precisa da cena do modelo: sem uma simulação
+aberta, ele roda as replicações primeiro e depois mostra a fábrica real. O mesmo item do menu
+desliga o espelho; **Parar** (voltar ao Editar) também.
+
+O arquivo é trocado de uma vez (escrito ao lado e renomeado), então quem lê nunca pega uma
+mensagem pela metade. Com `--painel PORTA`, a mesma mensagem sai em `/api/gemeo/espelho`.
+
+### O que a vista mostra
+
+Cada objeto que o gêmeo lê ganha a **fase** real, com as mesmas cores de estado da
+reprodução e uma marca no piso na mesma cor:
+
+| Fase | Quando | Cor |
+|---|---|---|
+| operando | classe rodando (`processing`, `utilize`...) | verde |
+| setup | classe rodando e o estado lido é `setup` (ou `changeover`, `troca`, `preparação`) | amarelo |
+| parada | classe parado (`idle`, `blocked`, `off_shift`...) | cinza |
+| falha | classe quebrado (`down`, `failed`) | vermelho |
+
+A fase só refina a classe com o nome do estado lido; os KPIs e os alertas continuam com as
+três classes. Um código numérico do equipamento (`states: {"4": Running}`) dá a fase da
+classe, sem setup.
+
+O rótulo do objeto passa a `nome · fase` com o conteúdo, as peças reais ficam nas vagas do
+objeto (o que não cabe aparece como `+N`) e o elemento Blender toca o clipe do estado real.
+Um objeto sem leitura fica neutro, com "sem leitura". O gêmeo sabe contagens, não onde está
+cada peça: as peças ficam nas vagas pela ordem, e os veículos e as pessoas ficam no ponto de
+partida.
+
+No alto da vista, o **selo** diz a situação, com a hora da última leitura no relógio deste
+computador:
+
+| Selo | Quando |
+|---|---|
+| **AO VIVO · 08:13:20** (verde) | o gêmeo está escrevendo e a última leitura é recente; "(GRAVAÇÃO)" quando vem de `utsim gemeo reproduzir` |
+| **SEM LEITURAS NOVAS HÁ N s** (âmbar) | o gêmeo escreve, mas nenhuma leitura chegou há mais de 5 s |
+| **SEM CONEXÃO: clp** (vermelho) | o gêmeo perdeu a conexão com aquela fonte |
+| **SEM CONEXÃO COM O GÊMEO HÁ N s** (vermelho) | o arquivo parou de mudar há mais de 3 s (o `utsim gemeo` parou) |
+| **SESSÃO ENCERRADA** (cinza) | a sessão terminou (fim da gravação, Ctrl+C) |
+
+OPC UA e MQTT só mandam o que muda. Numa linha parada e sem tag de relógio, o selo fica
+âmbar sem que nada esteja errado: ele diz que não chegou leitura nova, e só fica vermelho
+quando a conexão cai de fato.
+
+### Real, Simulado e Comparar
+
+Com o espelho ligado, a faixa de ferramentas do Simular (e o menu Simulação) ganha a chave
+**Real | Simulado | Comparar**:
+
+- **Real**: a fábrica agora; o relógio da simulação fica parado.
+- **Simulado**: a reprodução do modelo, como sempre; o espelho continua ligado e o selo
+  continua dizendo a situação. **Executar** com a vista em Real passa para Simulado.
+- **Comparar**: a reprodução do modelo com a fase real de cada objeto marcada no piso e, no
+  rótulo, o que difere entre a fábrica e o modelo naquele instante, como
+  `maquina · real: falha · modelo: operando` ou `fila (2) · conteúdo real: 9`. O lado real
+  continua atualizando com o relógio parado.
+
+### A mensagem
+
+Formato 1, em JSON (o mesmo no arquivo e na rota):
+
+```json
+{"formato":1,"modelo":"linha","origem":"ao_vivo","tempo":812.4,
+ "hora_ms":1796123999000,"gerado_ms":1796124000120,"idade_ms":350,"fim":false,
+ "recebidas":881,
+ "conexoes":{"clp":{"conectada":true,"recebidas":881}},
+ "objetos":{"maquina":{"fase":"operando","estado":"processing","desde":800.0,
+            "conteudo":1.0,"entradas":0.0,"saidas":702.0,"atualizado":812.0}},
+ "kpis":{"maquina.utilizacao":0.88},"janela":{"indice":3,"inicio":600.0,"fim":800.0},
+ "alertas":2}
+```
+
+| Campo | O que é |
+|---|---|
+| `origem` | `ao_vivo` (os conectores) ou `reproducao` (uma gravação) |
+| `tempo` | o tempo do gêmeo alcançado |
+| `hora_ms` | a hora da última leitura aplicada, ms desde 1970 |
+| `gerado_ms` | quando a mensagem foi escrita |
+| `idade_ms` | há quanto tempo não chega leitura, pelo relógio de quem produz (na reprodução, o da gravação) |
+| `fim` | a sessão terminou |
+| `objetos` | por objeto mapeado: `fase`, `estado` (o nome lido, quando bate com a fase), `desde`, `conteudo`, `entradas`, `saidas`, `posicao`, `atualizado` |
+| `kpis`, `janela` | os KPIs da última janela fechada |
+
+Campos desconhecidos são ignorados por quem lê, e os que faltam valem o padrão: um gêmeo mais
+novo continua falando com um UTSim 3D mais antigo.
+
+### Gravação de exemplo
+
+`examples/gemeo/gravacoes/` traz uma sessão de 1200 unidades da "fábrica" `linha_real.ron`,
+lida a cada 1 unidade (uma unidade, um segundo), e `examples/gemeo/espelho-exemplo.json` o
+espelho no fim dela. A gravação sai sempre igual (planta sem aquecimento, relógio fixo):
+
+```bash
+cargo run -p utsim-twin --example gravar_exemplo -- \
+    examples/gemeo/linha_real.ron examples/gemeo/linha.gemeo.ron examples/gemeo/gravacoes --ate 1200 --dt 1
+```
+
 ## Ler a gravação nos apps
 
 A gravação serve a outros programas além do `utsim gemeo reproduzir`. A crate `utsim-gemeo`
@@ -426,9 +552,12 @@ fora. Um tipo de linha que esta versão não conhece é ignorado.
 
 ## Limitações desta entrega
 
-- Sem o modo sincronizado nem calibração automática; a previsão parte do estado observado
+- Sem calibração automática do modelo pelo real; a previsão parte do estado observado
   (contagens, quebras em curso, posições), sem a idade de cada item nem a fase de cada
   estação, que entram como no [estado inicial](estado-inicial.md) por contagem.
+- O espelho mostra contagens e fases, não a posição de cada peça: as peças ficam nas vagas
+  pela ordem e os veículos no ponto de partida. Real e simulado aparecem sobrepostos
+  (Comparar), não em duas vistas lado a lado.
 - O instante em que um limite é passado é procurado só nos instantes amostrados
   (`points`); a avaliação das previsões passadas contra o real (cobertura, PIT) ainda não
   existe.
