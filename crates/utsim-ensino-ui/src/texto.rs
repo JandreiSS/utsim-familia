@@ -129,6 +129,10 @@ pub fn requisitos(faltas: &[utsim_ensino_core::requisitos::Falta]) -> String {
 /// Draws a statement: `#` headings, `-` and `1.` lists, `**bold**` as strong text and
 /// `` `nome` `` (an object name the student types in the model) in monospace.
 pub fn markdown(ui: &mut Ui, md: &str) {
+    // The headings stay above the body also when the letters are larger (settings, class
+    // mode).
+    let corpo = egui::TextStyle::Body.resolve(ui.style()).size;
+    let (grande, medio) = ((corpo * 1.5).max(22.0), (corpo * 1.15).max(16.0));
     for bloco in md.split("\n\n") {
         let bloco = bloco.trim();
         if bloco.is_empty() {
@@ -137,10 +141,10 @@ pub fn markdown(ui: &mut Ui, md: &str) {
         for linha in bloco.lines() {
             let l = linha.trim_end();
             if let Some(t) = l.strip_prefix("# ") {
-                ui.label(RichText::new(t).size(22.0).strong());
+                ui.label(RichText::new(t).size(grande).strong());
             } else if let Some(t) = l.strip_prefix("## ") {
                 ui.add_space(4.0);
-                ui.label(RichText::new(t).strong().size(16.0));
+                ui.label(RichText::new(t).strong().size(medio));
             } else if let Some(t) = l.trim_start().strip_prefix("- ") {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("  •");

@@ -173,6 +173,23 @@ pub fn mostrar(ui: &mut Ui, missao: &Missao, mt: &Metrica, trilha: &[Passo]) -> 
 /// value, and the answer of the student as a marker, green inside the band and red
 /// outside it.
 pub fn regua(ui: &mut Ui, resposta: Option<f64>, esperado: f64, faixa: f64, unidade: &str) {
+    regua_de(ui, resposta.as_slice(), esperado, faixa, unidade, true);
+}
+
+/// The ruler of a numeric prediction with the guesses of a class: one marker each, green
+/// inside the band and red outside it, without the label of each.
+pub fn regua_da_turma(ui: &mut Ui, palpites: &[f64], esperado: f64, faixa: f64, unidade: &str) {
+    regua_de(ui, palpites, esperado, faixa, unidade, false);
+}
+
+fn regua_de(
+    ui: &mut Ui,
+    respostas: &[f64],
+    esperado: f64,
+    faixa: f64,
+    unidade: &str,
+    rotulo: bool,
+) {
     let casas = if esperado.abs() >= 100.0 { 1 } else { 2 };
     let num = |v: f64| {
         format!("{} {unidade}", fmt_num(v, casas))
@@ -181,26 +198,28 @@ pub fn regua(ui: &mut Ui, resposta: Option<f64>, esperado: f64, faixa: f64, unid
     };
     let mut lo = esperado - faixa;
     let mut hi = esperado + faixa;
-    if let Some(x) = resposta {
-        lo = lo.min(x);
-        hi = hi.max(x);
+    for x in respostas {
+        lo = lo.min(*x);
+        hi = hi.max(*x);
     }
     let folga = ((hi - lo) * 0.2).max(esperado.abs() * 0.05).max(1e-9);
     let (lo, hi) = (lo - folga, hi + folga);
-    let largura = ui.available_width().clamp(260.0, 460.0);
-    let (resp, p) = ui.allocate_painter(vec2(largura, 58.0), Sense::hover());
+    // The ruler grows with the letters (class mode, larger letters in the settings).
+    let k = (egui::TextStyle::Body.resolve(ui.style()).size / 14.0).max(1.0);
+    let largura = ui.available_width().clamp(260.0 * k, 460.0 * k);
+    let (resp, p) = ui.allocate_painter(vec2(largura, 58.0 * k), Sense::hover());
     let r = resp.rect;
     let (x0, x1) = (r.left() + 8.0, r.right() - 8.0);
     let x = |v: f64| x0 + ((v - lo) / (hi - lo)) as f32 * (x1 - x0);
-    let eixo = r.top() + 28.0;
+    let eixo = r.top() + 28.0 * k;
     let fraco = ui.visuals().weak_text_color();
-    let fonte = FontId::proportional(11.0);
+    let fonte = FontId::proportional(11.0 * k);
     p.rect_filled(
         Rect::from_min_max(
-            pos2(x(esperado - faixa), eixo - 7.0),
+            pos2(x(esperado - faixa), eixo - 7.0 * k),
             pos2(
                 x(esperado + faixa).max(x(esperado - faixa) + 2.0),
-                eixo + 7.0,
+                eixo + 7.0 * k,
             ),
         ),
         CornerRadius::same(2),
@@ -211,40 +230,46 @@ pub fn regua(ui: &mut Ui, resposta: Option<f64>, esperado: f64, faixa: f64, unid
         Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
     );
     p.line_segment(
-        [pos2(x(esperado), eixo - 9.0), pos2(x(esperado), eixo + 9.0)],
+        [
+            pos2(x(esperado), eixo - 9.0 * k),
+            pos2(x(esperado), eixo + 9.0 * k),
+        ],
         Stroke::new(2.0, ui.visuals().text_color()),
     );
     p.text(
-        pos2(x(esperado), eixo + 10.0),
+        pos2(x(esperado), eixo + 10.0 * k),
         Align2::CENTER_TOP,
         texto::f(texto::regua_resposta(), &[&num(esperado)]),
         fonte.clone(),
         fraco,
     );
-    if let Some(v) = resposta {
+    for v in respostas.iter().copied() {
         let dentro = (v - esperado).abs() <= faixa + 1e-12;
         let cor = if dentro { VERDE } else { VERMELHO };
         let px = x(v);
         p.add(egui::Shape::convex_polygon(
             vec![
-                pos2(px - 6.0, eixo - 13.0),
-                pos2(px + 6.0, eixo - 13.0),
-                pos2(px, eixo - 3.0),
+                pos2(px - 6.0 * k, eixo - 13.0 * k),
+                pos2(px + 6.0 * k, eixo - 13.0 * k),
+                pos2(px, eixo - 3.0 * k),
             ],
             cor,
             Stroke::NONE,
         ));
+        if !rotulo {
+            continue;
+        }
         // The label beside the marker, on the side that has room.
         let direita = px < r.center().x;
         p.text(
-            pos2(px + if direita { 9.0 } else { -9.0 }, eixo - 14.0),
+            pos2(px + if direita { 9.0 } else { -9.0 } * k, eixo - 14.0 * k),
             if direita {
                 Align2::LEFT_CENTER
             } else {
                 Align2::RIGHT_CENTER
             },
             texto::f(texto::regua_voce(), &[&num(v)]),
-            fonte,
+            fonte.clone(),
             ui.visuals().text_color(),
         );
     }

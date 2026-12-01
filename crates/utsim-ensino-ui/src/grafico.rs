@@ -35,6 +35,15 @@ const CORES_CLARO: [Color32; 4] = [
 /// The queues drawn at most: more lines than colours would not be told apart.
 pub const MAX_FILAS: usize = CORES_ESCURO.len();
 
+/// The colour of series `k` (in the fixed order) on the background of `ui`.
+pub(crate) fn cor_da_serie(ui: &Ui, k: usize) -> Color32 {
+    if ui.visuals().dark_mode {
+        CORES_ESCURO[k % MAX_FILAS]
+    } else {
+        CORES_CLARO[k % MAX_FILAS]
+    }
+}
+
 const ALTURA: f32 = 190.0;
 /// Room for the numbers of the vertical axis and of the horizontal one.
 const MARGEM_ESQ: f32 = 30.0;

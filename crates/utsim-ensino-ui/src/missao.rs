@@ -137,6 +137,13 @@ pub struct EstadoMissao {
     pub dados_gerados: Option<(String, Vec<utsim_ensino_core::dados::Conjunto>)>,
     /// A run has just arrived: the screen scrolls to its result once.
     pub rolar_resultado: bool,
+    /// The mission is led in class (`crate::aula`): its runs show on the screen and are
+    /// kept nowhere (no progress, no journal, no medal), and the stage has no way back
+    /// and no list of the mission.
+    pub aula: bool,
+    /// The levers cannot be moved on the scene (the steps of a class before the decision
+    /// and after it).
+    pub cena_trancada: bool,
 }
 
 impl EstadoMissao {
@@ -173,6 +180,8 @@ impl EstadoMissao {
             aviso_dados: None,
             dados_gerados: None,
             rolar_resultado: false,
+            aula: false,
+            cena_trancada: false,
             pacote,
         }
     }
@@ -303,8 +312,11 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
         Rodada::Resultado(b) => match *b {
             Err(e) => m.erro = Some(e),
             Ok((t, res, rep, antes)) => {
-                m.rodadas += 1;
-                m.previsao_travada = true;
+                let aula = m.aula;
+                if !aula {
+                    m.rodadas += 1;
+                    m.previsao_travada = true;
+                }
                 let id = m.missao().missao.id.clone();
                 let unidade = m
                     .missao()
@@ -340,6 +352,11 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                 m.previa.na_cena = None;
                 m.previa.mudou = None;
                 m.decisoes_oficial = Some(rodadas);
+                if aula {
+                    // Led in class: the result is on the screen, and nothing is kept.
+                    m.resultado = Some(res);
+                    return;
+                }
                 app.progresso.registrar(&id, &res, t.dicas);
                 // The trail of the graded runs, with the bet of this one (not in an exam,
                 // which shows no result).
@@ -413,9 +430,11 @@ fn situacao_texto(s: Situacao) -> (&'static str, Color32) {
 }
 
 /// The title of a part of the mission (prediction, decisions...), a step above the body.
-fn secao(ui: &mut Ui, titulo: &str) {
+pub(crate) fn secao(ui: &mut Ui, titulo: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(titulo).size(17.0).strong());
+    // A step above the body, also when the letters are larger (settings, class mode).
+    let corpo = egui::TextStyle::Body.resolve(ui.style()).size;
+    ui.label(RichText::new(titulo).size((corpo * 1.2).max(17.0)).strong());
 }
 
 /// The label of a slider in a column of fixed width, so the sliders line up.
@@ -535,57 +554,79 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     let completas = mc.missao.completar(&m.tentativa.decisoes);
     let do_oficial = !previa || m.decisoes_oficial.as_ref() == Some(&completas);
     // The list of the mission goes on the row of the header when the row has room.
-    let lista_na_linha = mc.cena.is_some() && ui.available_width() >= 1000.0;
-    ui.horizontal(|ui| {
-        voltar = ui.button(texto::missao_campanha()).clicked();
-        ui.label(
-            RichText::new(texto::f_literal(
-                texto::missao_numero(),
-                &[&numero_missao(&m.pacote, m.indice)],
-            ))
-            .weak(),
-        );
-        // The budget, always in sight with the scene: a bar, the cost and the limit.
-        if mc.cena.is_some()
-            && let Some(orc) = mc.missao.orcamento
-        {
-            let custo = mc.missao.custo(&m.tentativa.decisoes);
-            let cor = if custo > orc + 1e-9 { VERMELHO } else { VERDE };
-            let frase = texto::f(
-                texto::missao_custo_orcamento(),
-                &[&dinheiro(custo), &dinheiro(orc)],
-            );
-            ui.add_space(10.0);
-            let (r, p) = ui.allocate_painter(egui::vec2(120.0, 10.0), egui::Sense::hover());
-            p.rect_filled(
-                r.rect,
-                egui::CornerRadius::same(4),
-                ui.visuals().widgets.noninteractive.bg_stroke.color,
-            );
-            let mut cheio = r.rect;
-            cheio.set_width(r.rect.width() * (custo / orc.max(1e-9)).clamp(0.0, 1.0) as f32);
-            p.rect_filled(cheio, egui::CornerRadius::same(4), cor);
-            r.on_hover_text(&frase);
-            ui.colored_label(cor, format!("{} / {}", dinheiro(custo), dinheiro(orc)))
-                .on_hover_text(frase);
-        }
-        if lista_na_linha {
-            ui.add_space(10.0);
-            lista_da_missao(ui, m, &mc.missao, em_prova, do_oficial);
-        }
-        // Pinned, the student may let the scene scroll with the page; let go, pin it back.
-        if mc.cena.is_some() && (altura.is_some() || solto) {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let rotulo = if solto {
-                    texto::missao_cena_fixar()
-                } else {
-                    texto::missao_cena_soltar()
-                };
-                trocar = ui.small_button(rotulo).clicked();
-            });
-        }
-    });
-    if mc.cena.is_some() && !lista_na_linha {
+    let em_aula = m.aula;
+    let lista_na_linha = mc.cena.is_some() && ui.available_width() >= 1000.0 && !em_aula;
+    // The teacher may lead this mission in class, on the projector.
+    let pode_aula =
+        app.config.professor && !em_prova && !em_aula && utsim_ensino_core::aula::serve(mc);
+    let mut abrir_aula = false;
+    // In class the row has only the budget, from the step of the decision on: no row
+    // without one, or before the class decides anything.
+    let com_orcamento = mc.cena.is_some()
+        && mc.missao.orcamento.is_some()
+        && (!em_aula || !m.cena_trancada || m.resultado.is_some());
+    if !em_aula || com_orcamento {
+        ui.horizontal(|ui| {
+            if !em_aula {
+                voltar = ui.button(texto::missao_campanha()).clicked();
+                ui.label(
+                    RichText::new(texto::f_literal(
+                        texto::missao_numero(),
+                        &[&numero_missao(&m.pacote, m.indice)],
+                    ))
+                    .weak(),
+                );
+            }
+            // The budget, always in sight with the scene: a bar, the cost and the limit.
+            if mc.cena.is_some()
+                && let Some(orc) = mc.missao.orcamento
+            {
+                let custo = mc.missao.custo(&m.tentativa.decisoes);
+                let cor = if custo > orc + 1e-9 { VERMELHO } else { VERDE };
+                let frase = texto::f(
+                    texto::missao_custo_orcamento(),
+                    &[&dinheiro(custo), &dinheiro(orc)],
+                );
+                ui.add_space(10.0);
+                let (r, p) = ui.allocate_painter(egui::vec2(120.0, 10.0), egui::Sense::hover());
+                p.rect_filled(
+                    r.rect,
+                    egui::CornerRadius::same(4),
+                    ui.visuals().widgets.noninteractive.bg_stroke.color,
+                );
+                let mut cheio = r.rect;
+                cheio.set_width(r.rect.width() * (custo / orc.max(1e-9)).clamp(0.0, 1.0) as f32);
+                p.rect_filled(cheio, egui::CornerRadius::same(4), cor);
+                r.on_hover_text(&frase);
+                ui.colored_label(cor, format!("{} / {}", dinheiro(custo), dinheiro(orc)))
+                    .on_hover_text(frase);
+            }
+            if lista_na_linha {
+                ui.add_space(10.0);
+                lista_da_missao(ui, m, &mc.missao, em_prova, do_oficial);
+            }
+            // Pinned, the student may let the scene scroll with the page; let go, pin it back.
+            if !em_aula && (pode_aula || (mc.cena.is_some() && (altura.is_some() || solto))) {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if mc.cena.is_some() && (altura.is_some() || solto) {
+                        let rotulo = if solto {
+                            texto::missao_cena_fixar()
+                        } else {
+                            texto::missao_cena_soltar()
+                        };
+                        trocar = ui.small_button(rotulo).clicked();
+                    }
+                    if pode_aula {
+                        abrir_aula = ui
+                            .small_button(texto::aula_modo())
+                            .on_hover_text(texto::aula_abrir_dica())
+                            .clicked();
+                    }
+                });
+            }
+        });
+    }
+    if mc.cena.is_some() && !lista_na_linha && !em_aula {
         ui.horizontal_wrapped(|ui| lista_da_missao(ui, m, &mc.missao, em_prova, do_oficial));
     }
     // The replay is of the decisions of its run: other decisions, no live scene.
@@ -641,7 +682,9 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
                     .filter(|_| pacote.pacote.prova.is_none())
                     .and_then(|r| r.previsoes.iter().find(|p| p.id == id))
                     .map(|p| p.esperado_numero as usize),
-                travada: m.previsao_travada,
+                // In class the votes are counted, not clicked.
+                travada: m.previsao_travada || em_aula,
+                da_turma: em_aula,
                 opcoes: opcoes
                     .into_iter()
                     .map(|(i, no)| {
@@ -664,7 +707,7 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
                 .previa
                 .dia_de(&completas)
                 .filter(|_| previa && !do_oficial),
-            botoes: true,
+            botoes: !m.cena_trancada,
             alvos: alvos.as_ref(),
             destaque: destaque.as_ref(),
             foco: m.foco.as_ref().filter(|_| na_cena).map(|f| f.0.as_str()),
@@ -711,6 +754,9 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
     }
     if voltar {
         app.tela = Tela::Mapa;
+    }
+    if abrir_aula {
+        app.abrir_aula(indice);
     }
 }
 
@@ -859,6 +905,63 @@ pub fn estrutura_do_modelo(mc: &MissaoCarregada, texto: &str) -> Estrutura {
                 .map(|(ok, detalhe)| (c.rotulo().to_string(), ok, detalhe))
         })
         .collect())
+}
+
+/// The decisions of the mission: the levers with the cost against the budget, and the
+/// pieces (line balancing, layout), each with the constraint it breaks.
+pub(crate) fn decisoes(
+    ui: &mut Ui,
+    m: &mut EstadoMissao,
+    missao: &utsim_ensino_core::missao::Missao,
+) {
+    if !missao.alavancas.is_empty() {
+        secao(ui, texto::missao_decisoes());
+        for a in &missao.alavancas {
+            let v = m
+                .tentativa
+                .decisoes
+                .entry(a.id().to_string())
+                .or_insert(a.inicial());
+            alavanca(ui, a, v, a.id());
+        }
+        let custo = missao.custo(&m.tentativa.decisoes);
+        match missao.orcamento {
+            Some(o) => {
+                let cor = if custo > o + 1e-9 { VERMELHO } else { VERDE };
+                ui.colored_label(
+                    cor,
+                    texto::f(
+                        texto::missao_custo_orcamento(),
+                        &[&dinheiro(custo), &dinheiro(o)],
+                    ),
+                );
+            }
+            None => {
+                ui.label(texto::f(texto::missao_custo(), &[&dinheiro(custo)]));
+            }
+        }
+        if let Some(motivo) = utsim_ensino_core::nota::portao(missao, &m.tentativa.decisoes) {
+            ui.colored_label(VERMELHO, texto::f(texto::missao_restricao(), &[&motivo]));
+        }
+        ui.add_space(6.0);
+    }
+
+    if let Some(b) = missao.balanceamento.as_ref().filter(|b| b.editavel) {
+        secao(ui, texto::missao_balanceamento());
+        crate::pecas::quadro_balanceamento(ui, b, &mut m.tentativa.decisoes, &mut m.selecionada);
+    }
+    if let Some(a) = &missao.arranjo {
+        secao(ui, texto::missao_arranjo());
+        crate::pecas::grade_arranjo(ui, a, &mut m.tentativa.decisoes, &mut m.selecionada);
+    }
+    if missao.tem_pecas()
+        && let Some(motivo) = utsim_ensino_core::nota::portao(missao, &m.tentativa.decisoes)
+    {
+        ui.colored_label(VERMELHO, texto::f(texto::missao_restricao(), &[&motivo]));
+    }
+    if missao.tem_pecas() {
+        ui.add_space(6.0);
+    }
 }
 
 /// The mission under its stage. `fixo`: the stage is already drawn, pinned above this.
@@ -1215,54 +1318,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         ui.add_space(6.0);
     }
 
-    if !missao.alavancas.is_empty() {
-        secao(ui, texto::missao_decisoes());
-        for a in &missao.alavancas {
-            let v = m
-                .tentativa
-                .decisoes
-                .entry(a.id().to_string())
-                .or_insert(a.inicial());
-            alavanca(ui, a, v, a.id());
-        }
-        let custo = missao.custo(&m.tentativa.decisoes);
-        match missao.orcamento {
-            Some(o) => {
-                let cor = if custo > o + 1e-9 { VERMELHO } else { VERDE };
-                ui.colored_label(
-                    cor,
-                    texto::f(
-                        texto::missao_custo_orcamento(),
-                        &[&dinheiro(custo), &dinheiro(o)],
-                    ),
-                );
-            }
-            None => {
-                ui.label(texto::f(texto::missao_custo(), &[&dinheiro(custo)]));
-            }
-        }
-        if let Some(motivo) = utsim_ensino_core::nota::portao(missao, &m.tentativa.decisoes) {
-            ui.colored_label(VERMELHO, texto::f(texto::missao_restricao(), &[&motivo]));
-        }
-        ui.add_space(6.0);
-    }
-
-    if let Some(b) = missao.balanceamento.as_ref().filter(|b| b.editavel) {
-        secao(ui, texto::missao_balanceamento());
-        crate::pecas::quadro_balanceamento(ui, b, &mut m.tentativa.decisoes, &mut m.selecionada);
-    }
-    if let Some(a) = &missao.arranjo {
-        secao(ui, texto::missao_arranjo());
-        crate::pecas::grade_arranjo(ui, a, &mut m.tentativa.decisoes, &mut m.selecionada);
-    }
-    if missao.tem_pecas()
-        && let Some(motivo) = utsim_ensino_core::nota::portao(missao, &m.tentativa.decisoes)
-    {
-        ui.colored_label(VERMELHO, texto::f(texto::missao_restricao(), &[&motivo]));
-    }
-    if missao.tem_pecas() {
-        ui.add_space(6.0);
-    }
+    decisoes(ui, m, missao);
 
     if tem_previa {
         secao(ui, texto::previa_titulo());
@@ -1751,7 +1807,7 @@ fn resultado(
 }
 
 /// The indicators of a run, with the situation against the goal when `situacao`.
-fn tabela_metricas(ui: &mut Ui, r: &Resultado, situacao: bool) {
+pub(crate) fn tabela_metricas(ui: &mut Ui, r: &Resultado, situacao: bool) {
     if !r.metricas.is_empty() {
         egui::Grid::new("metricas").striped(true).show(ui, |ui| {
             ui.label(RichText::new(texto::missao_indicador()).strong());
@@ -1848,9 +1904,17 @@ fn resto_do_resultado(
             });
         }
     }
-    // What happened, each with a way to see it on the scene when it is about an object
-    // of the picture: the object lights up, and the playback goes to the instant its
-    // queue is the longest.
+    o_que_aconteceu(ui, r, na_cena)
+}
+
+/// What happened in the run, each line with a way to see it on the scene when it is about
+/// an object of the picture: the object lights up, and the playback goes to the instant
+/// its queue is the longest. Answers the object to show.
+pub(crate) fn o_que_aconteceu(
+    ui: &mut Ui,
+    r: &Resultado,
+    na_cena: &dyn Fn(&str) -> bool,
+) -> Option<String> {
     let mut ver = None;
     if !r.dicas_automaticas.is_empty() {
         ui.label(RichText::new(texto::missao_o_que_aconteceu()).strong());

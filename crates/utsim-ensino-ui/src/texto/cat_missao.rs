@@ -115,6 +115,40 @@ textos! {
     missao_empate;
     missao_levar_cenario;
     missao_gravar_ron;
+    aula_modo;
+    aula_mapa;
+    aula_abrir;
+    aula_abrir_dica;
+    aula_sair;
+    aula_passo_situacao;
+    aula_passo_previsao;
+    aula_passo_decisao;
+    aula_passo_rodada;
+    aula_passo_confronto;
+    aula_anterior;
+    aula_proximo;
+    aula_teclas;
+    aula_prevejam;
+    aula_votar_de_novo;
+    aula_votar_de_novo_dica;
+    aula_apagar_segunda;
+    aula_empate;
+    aula_palpites;
+    aula_decidam;
+    aula_rodando;
+    aula_rodar_de_novo;
+    aula_resposta_certa;
+    aula_sem_mudanca;
+    aula_resultado;
+    aula_meta_atingida;
+    aula_meta_nao_atingida;
+    aula_para_discutir;
+    aula_outra_decisao;
+    aula_guardar_votos;
+    aula_guardar_votos_dica;
+    aula_nada_gravado;
+    cena_previsao_turma;
+    cena_previsao_turma_certa;
 }
 
 modelos! {
@@ -186,4 +220,14 @@ modelos! {
     missao_areia_titulo(titulo);
     missao_custo_curto(d);
     missao_modelo_gravado(caminho_ron);
+    aula_votacao_n(n);
+    aula_maos(n, total);
+    aula_votos_linha(n, votos, pct);
+    aula_acertos(n, certos, total, pct);
+    aula_ganho(pontos);
+    aula_perda(pontos);
+    aula_palpites_dentro(dentro, total);
+    aula_palpite_do_meio(n, meio);
+    aula_votos_guardados(arquivo);
+    aula_votos_erro(erro);
 }

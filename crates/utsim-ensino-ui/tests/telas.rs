@@ -646,6 +646,193 @@ fn medalhas_e_dominio_na_tela() {
     frames(&mut app, &ctx, 2);
 }
 
+/// The class mode (ED7): mission 1.1 led from the situation to the confrontation, with
+/// the votes of the class before and after the talk in pairs, and nothing kept in the
+/// progress or in the journal of the teacher.
+#[test]
+fn modo_aula_do_comeco_ao_fim() {
+    use utsim_ensino_core::aula::Passo;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Prof. Lima", "prof01", "");
+    app.config.professor = true;
+    // The map of the teacher offers the class mode.
+    frames(&mut app, &ctx, 2);
+    assert!(app.abrir_aula(0));
+    assert_eq!(app.tela, Tela::Aula);
+    frames(&mut app, &ctx, 2);
+    assert_eq!(
+        app.aula.as_ref().unwrap().passos,
+        vec![
+            Passo::Situacao,
+            Passo::Previsao,
+            Passo::Decisao,
+            Passo::Rodada,
+            Passo::Confronto
+        ]
+    );
+    {
+        let m = app.missao.as_ref().unwrap();
+        assert!(m.aula && m.cena_trancada && !m.previsao_travada);
+        assert!(m.resultado.is_none() && m.trabalho.is_none());
+    }
+
+    // The prediction: the hands of each option, the talk in pairs and the hands again.
+    assert!(app.aula.as_mut().unwrap().avancar());
+    {
+        let v = app
+            .aula
+            .as_mut()
+            .unwrap()
+            .aula
+            .votos
+            .get_mut("gargalo")
+            .unwrap();
+        v.votacoes[0] = vec![14, 10, 6];
+        assert!(v.votar_de_novo());
+        v.votacoes[1] = vec![6, 21, 3];
+    }
+    frames(&mut app, &ctx, 2);
+    {
+        let m = app.missao.as_ref().unwrap();
+        // The votes are still open, and the most voted option is the prediction of the
+        // class.
+        assert!(!m.previsao_travada);
+        assert_eq!(
+            m.tentativa.previsoes.get("gargalo"),
+            Some(&RespostaPrevisao::Escolha(1))
+        );
+        assert!(m.resultado.is_none());
+    }
+
+    // The decision: the levers open, the votes closed, and still no graded run.
+    assert!(app.aula.as_mut().unwrap().avancar());
+    app.missao
+        .as_mut()
+        .unwrap()
+        .tentativa
+        .decisoes
+        .insert("furacao".into(), 2.0);
+    frames(&mut app, &ctx, 3);
+    {
+        let m = app.missao.as_ref().unwrap();
+        assert!(m.previsao_travada && !m.cena_trancada);
+        assert!(m.resultado.is_none());
+    }
+
+    // The run starts on its own when the step comes.
+    assert!(app.aula.as_mut().unwrap().avancar());
+    frames(&mut app, &ctx, 4);
+    {
+        let m = app.missao.as_ref().unwrap();
+        let r = m.resultado.as_ref().expect("a rodada da turma");
+        assert!(r.resolvida);
+        assert!(r.previsoes[0].certa);
+        assert!(m.animacao.is_some() && m.grafico.is_some());
+        assert!(m.cena_trancada);
+        // Nothing is kept: no run counted, no progress, no journal.
+        assert_eq!(m.rodadas, 0);
+    }
+    assert!(app.progresso.registro("ato1/furadeira").is_none());
+    assert!(app.perfil.diario().is_empty());
+    assert!(!dir.path().join("progresso").join("campanha.json").exists());
+
+    // The confrontation, and the votes kept in the table of the profile (twice: the
+    // second class goes under the first).
+    assert!(app.aula.as_mut().unwrap().avancar());
+    assert_eq!(app.aula.as_ref().unwrap().passo(), Passo::Confronto);
+    assert!(!app.aula.as_mut().unwrap().avancar());
+    frames(&mut app, &ctx, 3);
+    let linhas = {
+        let m = app.missao.as_ref().unwrap();
+        app.aula.as_ref().unwrap().aula.ata(
+            "2027-03-01 08:00",
+            "campanha",
+            &m.missao().missao,
+            m.resultado.as_ref(),
+        )
+    };
+    let arquivo = app.perfil.guardar_ata(&linhas).unwrap();
+    app.perfil.guardar_ata(&linhas).unwrap();
+    let tabela = std::fs::read_to_string(&arquivo).unwrap();
+    assert!(tabela.starts_with('\u{feff}'));
+    assert_eq!(tabela.lines().count(), 7);
+    assert!(tabela.contains(";gargalo;Furação;1;10;21"));
+
+    // Another decision: back to the decision step, and the run is done again.
+    assert!(app.aula.as_mut().unwrap().ir(Passo::Decisao));
+    {
+        let d = &mut app.missao.as_mut().unwrap().tentativa.decisoes;
+        d.insert("furacao".into(), 1.0);
+        d.insert("pintura".into(), 2.0);
+    }
+    frames(&mut app, &ctx, 3);
+    assert!(app.aula.as_mut().unwrap().ir(Passo::Confronto));
+    frames(&mut app, &ctx, 4);
+    assert!(
+        !app.missao
+            .as_ref()
+            .unwrap()
+            .resultado
+            .as_ref()
+            .unwrap()
+            .resolvida
+    );
+    assert!(app.perfil.diario().is_empty());
+
+    // Out of the class mode, the mission of the teacher is as it was: never run.
+    app.sair_da_aula();
+    assert_eq!(app.tela, Tela::Mapa);
+    assert!(app.missao.is_none() && app.aula.is_none());
+    frames(&mut app, &ctx, 2);
+    app.abrir_missao(0);
+    frames(&mut app, &ctx, 2);
+    {
+        let m = app.missao.as_ref().unwrap();
+        assert!(!m.aula && m.rodadas == 0 && m.resultado.is_none());
+    }
+    // A modelling mission is not led in class.
+    let p = app.pacote.clone().unwrap();
+    let padaria = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato7/padaria")
+        .unwrap();
+    assert!(!app.abrir_aula(padaria));
+    assert_eq!(app.tela, Tela::Missao);
+    // A mission whose prediction is a number: the guesses of the class, the one in the
+    // middle as its prediction.
+    let celula = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/celula")
+        .unwrap();
+    assert!(app.abrir_aula(celula));
+    app.aula.as_mut().unwrap().ir(Passo::Previsao);
+    app.aula
+        .as_mut()
+        .unwrap()
+        .aula
+        .votos
+        .get_mut("ocupacao")
+        .unwrap()
+        .palpites = vec![0.5, 0.7, 0.95];
+    frames(&mut app, &ctx, 2);
+    assert_eq!(
+        app.missao
+            .as_ref()
+            .unwrap()
+            .tentativa
+            .previsoes
+            .get("ocupacao"),
+        Some(&RespostaPrevisao::Valor(0.7))
+    );
+    app.aula.as_mut().unwrap().ir(Passo::Confronto);
+    frames(&mut app, &ctx, 4);
+    assert!(app.missao.as_ref().unwrap().resultado.is_some());
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

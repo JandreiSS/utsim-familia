@@ -263,6 +263,26 @@ Uma turma de 60 alunos com as 14 missões e duas tentativas por missão (1.680 t
 
 Abaixo da matriz, **pares para olhar de perto** lista os alunos com a mesma sequência de decisões numa missão cuja variante muda de aluno para aluno, ou com três ou mais tentativas nos mesmos instantes (até um minuto de diferença). Semelhança não é prova de cópia, e a decisão é do professor.
 
+### Modo aula (projetor)
+
+O modo aula conduz uma missão com a turma inteira, no projetor. No mapa da campanha, com o modo professor ligado, a linha "Modo aula, para o projetor" tem a lista das missões e o botão "Abrir no modo aula". O mesmo botão aparece no alto de uma missão aberta. Qualquer missão serve, mesmo uma ainda bloqueada no progresso do professor, menos as de entregar modelo (ato 7). Numa prova o modo aula não existe.
+
+A tela ocupa a janela inteira, sem a barra lateral e com a letra maior. A cena da missão fica no alto e, embaixo dela, um passo de cada vez:
+
+1. **Situação.** O enunciado e a cena.
+2. **Previsão.** A pergunta da missão e uma linha por opção. O professor conta as mãos levantadas e digita a contagem de cada opção (ou usa os botões de menos e de mais). A barra ao lado mostra a parte da turma em cada opção. "Votar de novo" abre a segunda votação, para depois de cada aluno tentar convencer o colega ao lado: a primeira contagem fica na tela, ao lado da segunda. Quando a resposta é um número, o professor digita alguns palpites separados por ponto e vírgula.
+3. **Decisão.** Os botões dos cartões da cena e as decisões da missão. Como para o aluno, a fábrica ao vivo roda uma replicação a cada mudança.
+4. **Rodada.** A decisão da turma é simulada assim que o passo chega, e a replicação toca na cena, com o gráfico da fila no tempo.
+5. **Confronto.** Os votos ao lado da resposta certa, com quantos acertaram em cada votação e quanto o acerto mudou depois da conversa em duplas. Os palpites de um número aparecem na régua, com a faixa aceita. Depois vêm o resultado contra a meta, "O que aconteceu" e as perguntas da justificativa, para discutir. "Tentar outra decisão" volta ao passo da decisão.
+
+A opção mais votada da última votação vale como a previsão da turma e aparece na cena ("previsão da turma"). Com empate entre as mais votadas, a turma fica sem previsão naquela pergunta. Para um número vale o palpite do meio.
+
+"Próximo" e "Anterior" trocam de passo, e também as teclas Page Down e Page Up, que são as do passador de slides. Um clique no nome de um passo vai direto a ele.
+
+Nada do que se faz no modo aula vai para o progresso nem para o diário do professor, e nenhuma nota é mostrada. "Guardar os votos", no confronto, acrescenta os votos da aula ao arquivo `aulas/votos.csv` da pasta do perfil, uma linha por opção (data, pacote, missão, pergunta, resposta, se é a certa e as mãos de cada votação). O arquivo junta todas as aulas dadas naquele computador, para comparar turmas.
+
+Os alunos ainda não votam pelo próprio app: nesta versão a contagem é do professor.
+
 ### Desafio da turma e equipes
 
 Depois de uma correção, a seção "Desafio da turma e equipes" monta o placar de uma missão. Para cada aluno conta a tentativa da regra da turma (a melhor ou a última) feita até o prazo, se houver. A ordem é pela nota e depois pelo custo. Dois alunos aparecem empatados (com "=") quando diferem só no que a simulação mediu e os intervalos de todos os indicadores se sobrepõem, porque aí a diferença pode ser ruído. "Publicar o placar na pasta da turma" grava `placares/<missão>.csv` só com os apelidos, e os alunos o veem na aba Turma.

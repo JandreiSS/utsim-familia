@@ -16,9 +16,11 @@
 //! - [`prova`]: exam mode (seeded draw, package without answer key, similarity);
 //! - [`turma`]: the class, the student list, the matrix and the common mistakes;
 //! - [`conferir`]: the exhaustive reference search, the mission checker and the golden;
+//! - [`aula`]: the class mode (steps of a mission on the projector, votes of the class);
 //! - [`campanha`]: the built-in campaign;
 //! - [`competencias`]: the solved missions as practice in the Seis Sigma curriculum.
 
+pub mod aula;
 pub mod campanha;
 pub mod cena;
 pub mod competencias;

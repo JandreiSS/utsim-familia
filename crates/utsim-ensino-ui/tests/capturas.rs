@@ -348,6 +348,124 @@ fn telas_das_medalhas() {
     assert!(distintas(&img) > 10);
 }
 
+/// The class mode (ED7): the five steps of mission 1.1 on a projector, and the map of
+/// the teacher with the way in.
+#[test]
+fn telas_do_modo_aula() {
+    use utsim_ensino_core::aula::Passo;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Prof. Lima", "prof01", "prof");
+    app.config.professor = true;
+    let mut cap = Captura::new(Context::default(), vec2(1180.0, 800.0));
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h0_mapa_do_professor");
+    // A projector of 1920 by 1080.
+    cap.size = vec2(1920.0, 1080.0);
+    assert!(app.abrir_aula(0));
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    salvar(&img, "h1_aula_situacao");
+    assert!(distintas(&img) > 10);
+
+    app.aula.as_mut().unwrap().avancar();
+    app.aula
+        .as_mut()
+        .unwrap()
+        .aula
+        .votos
+        .get_mut("gargalo")
+        .unwrap()
+        .votacoes[0] = vec![14, 10, 6];
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h2_aula_previsao_primeira_votacao");
+    {
+        let v = app
+            .aula
+            .as_mut()
+            .unwrap()
+            .aula
+            .votos
+            .get_mut("gargalo")
+            .unwrap();
+        v.votar_de_novo();
+        v.votacoes[1] = vec![6, 21, 3];
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h3_aula_previsao_segunda_votacao");
+
+    app.aula.as_mut().unwrap().avancar();
+    app.missao
+        .as_mut()
+        .unwrap()
+        .tentativa
+        .decisoes
+        .insert("furacao".into(), 2.0);
+    let img = cap.imagem(6, |ui| app.draw(ui));
+    salvar(&img, "h4_aula_decisao");
+
+    app.aula.as_mut().unwrap().avancar();
+    let _ = cap.imagem(4, |ui| app.draw(ui));
+    if let Some(a) = app.missao.as_mut().and_then(|m| m.animacao.as_mut()) {
+        a.ir_para(180.0);
+        a.pausado = true;
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h5_aula_rodada");
+    assert!(distintas(&img) > 10);
+
+    app.aula.as_mut().unwrap().avancar();
+    assert_eq!(app.aula.as_ref().unwrap().passo(), Passo::Confronto);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h6_aula_confronto");
+    assert!(distintas(&img) > 10);
+
+    // A projector of 1280 by 720: the votes and the confrontation still fit.
+    cap.size = vec2(1280.0, 720.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h6b_aula_confronto_1280");
+    // The same projector before any run: the votes of a class that starts the mission.
+    assert!(app.abrir_aula(0));
+    app.aula.as_mut().unwrap().avancar();
+    {
+        let v = app
+            .aula
+            .as_mut()
+            .unwrap()
+            .aula
+            .votos
+            .get_mut("gargalo")
+            .unwrap();
+        v.votacoes[0] = vec![14, 10, 6];
+        v.votar_de_novo();
+        v.votacoes[1] = vec![6, 21, 3];
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h3b_aula_previsao_1280");
+    cap.size = vec2(1920.0, 1080.0);
+
+    // A number as the prediction: the guesses of the class on the ruler.
+    let p = app.pacote.clone().unwrap();
+    let celula = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/celula")
+        .unwrap();
+    assert!(app.abrir_aula(celula));
+    app.aula.as_mut().unwrap().ir(Passo::Previsao);
+    {
+        let e = app.aula.as_mut().unwrap();
+        e.palpites
+            .insert("ocupacao".into(), "0,5; 0,7; 0,95; 0,8".into());
+        e.aula.votos.get_mut("ocupacao").unwrap().palpites = vec![0.5, 0.7, 0.95, 0.8];
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "h7_aula_palpites");
+    app.aula.as_mut().unwrap().ir(Passo::Confronto);
+    let img = cap.imagem(5, |ui| app.draw(ui));
+    salvar(&img, "h8_aula_confronto_de_um_numero");
+    assert!(distintas(&img) > 10);
+}
+
 #[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();

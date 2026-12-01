@@ -3,6 +3,7 @@
 //! screens can live in the eframe window now and in the Godot bridge later.
 //!
 //! - [`App`]: navigation, identity, campaign map, glossary, settings;
+//! - [`aula`]: the class mode, a mission led by the teacher on the projector;
 //! - [`missao`]: the mission screen (statement, prediction, levers, results, hints) and
 //!   the sandbox;
 //! - [`vista2d`]: the animated schematic view;
@@ -10,6 +11,7 @@
 //! - [`texto`]: the text catalogue.
 
 mod abertura;
+pub mod aula;
 pub mod cena;
 pub mod editor;
 pub mod grafico;
@@ -67,6 +69,8 @@ pub enum Tela {
     Identidade,
     Mapa,
     Missao,
+    /// A mission led in class, on the projector (teacher).
+    Aula,
     Areia,
     Glossario,
     Turma,
@@ -84,6 +88,11 @@ pub struct App {
     pub progresso: Progresso,
     pub tela: Tela,
     pub missao: Option<missao::EstadoMissao>,
+    /// The class led on the projector: its step and the votes (the mission itself is in
+    /// `missao`, marked as led in class).
+    pub aula: Option<aula::EstadoAula>,
+    /// The mission picked in the map to lead in class.
+    pub aula_missao: usize,
     /// The student let the stage of the missions go: it scrolls with the page.
     pub palco_solto: bool,
     /// The height the stage of mission `.0` took in the last frame (see
@@ -196,6 +205,8 @@ impl App {
             progresso,
             tela,
             missao: None,
+            aula: None,
+            aula_missao: 0,
             palco_solto: false,
             palco_altura: None,
             areia: None,
@@ -267,8 +278,10 @@ impl App {
         self.pacote = Some(Arc::new(p));
         self.erro_pacote.clear();
         self.missao = None;
+        self.aula = None;
+        self.aula_missao = 0;
         self.areia = None;
-        if self.tela == Tela::Missao || self.tela == Tela::Areia {
+        if matches!(self.tela, Tela::Missao | Tela::Areia | Tela::Aula) {
             self.tela = Tela::Mapa;
         }
     }
@@ -367,6 +380,35 @@ impl App {
         }
     }
 
+    /// Opens mission `i` in class mode, to lead it on the projector: in steps, with the
+    /// votes of the class, and with nothing kept in the progress or in the journal. Not
+    /// in an exam, and not a modelling mission (`utsim_ensino_core::aula::serve`).
+    pub fn abrir_aula(&mut self, i: usize) -> bool {
+        let Some(p) = self.pacote.clone() else {
+            return false;
+        };
+        let Some(mc) = p.missoes.get(i) else {
+            return false;
+        };
+        if p.pacote.prova.is_some() || !utsim_ensino_core::aula::serve(mc) {
+            return false;
+        }
+        let mut estado = missao::EstadoMissao::new(p.clone(), i, 0);
+        estado.aula = true;
+        estado.previsao_travada = false;
+        self.aula = Some(aula::EstadoAula::new(&mc.missao));
+        self.missao = Some(estado);
+        self.tela = Tela::Aula;
+        true
+    }
+
+    /// Leaves the class mode, back to the map.
+    pub fn sair_da_aula(&mut self) {
+        self.aula = None;
+        self.missao = None;
+        self.tela = Tela::Mapa;
+    }
+
     pub fn abrir_areia(&mut self, i: usize) {
         if let Some(p) = &self.pacote {
             self.areia = Some(missao::EstadoAreia::new(p.clone(), i));
@@ -375,7 +417,11 @@ impl App {
     }
 
     fn aplicar_estilo(&mut self, ctx: &egui::Context) {
-        let escala = self.config.escala_texto.unwrap_or(1.0).clamp(0.8, 1.6);
+        let mut escala = self.config.escala_texto.unwrap_or(1.0).clamp(0.8, 1.6);
+        if self.tela == Tela::Aula {
+            // On the projector the letters are read from the back of the room.
+            escala *= aula::ESCALA;
+        }
         if self.estilo_aplicado != Some(escala) {
             utsim_ui_tema::install(ctx);
             utsim_ui_tema::usar_cor_do_app(ctx, abertura::COR);
@@ -396,6 +442,11 @@ impl App {
         self.editor.quadro(&ctx);
         if self.tela == Tela::Identidade {
             egui::CentralPanel::default().show(ui, |ui| self.tela_abertura(ui));
+            return;
+        }
+        if self.tela == Tela::Aula {
+            // The whole window, without the side bar.
+            egui::CentralPanel::default().show(ui, |ui| aula::tela_aula(self, ui));
             return;
         }
         egui::Panel::left("navegacao")
@@ -431,7 +482,7 @@ impl App {
                     Tela::Professor => turma::tela_professor(self, ui),
                     Tela::Editor => editor::tela_editor(self, ui),
                     Tela::Ajustes => self.tela_ajustes(ui),
-                    Tela::Identidade => {}
+                    Tela::Identidade | Tela::Aula => {}
                 });
         });
     }
@@ -510,7 +561,7 @@ impl App {
             linhas.push(format!("★ {}", self.progresso.estrelas()));
         }
         let mut atual = match self.tela {
-            Tela::Missao | Tela::Areia => Tela::Mapa,
+            Tela::Missao | Tela::Areia | Tela::Aula => Tela::Mapa,
             t => t,
         };
         let barra = Barra {
@@ -552,6 +603,39 @@ impl App {
             ui.colored_label(ROXO, texto_prova(&pr, aberta, (self.relogio)()));
         }
         self.atalhos_de_pacotes(ui);
+        // The teacher leads a mission in class, on the projector (any mission, also one
+        // still locked in the teacher's own progress).
+        let mut em_aula = None;
+        if self.config.professor && p.pacote.prova.is_none() {
+            let servem: Vec<usize> = (0..p.missoes.len())
+                .filter(|i| utsim_ensino_core::aula::serve(&p.missoes[*i]))
+                .collect();
+            if !servem.contains(&self.aula_missao) {
+                self.aula_missao = servem.first().copied().unwrap_or(0);
+            }
+            let rotulo =
+                |i: usize| format!("{} {}", numero_missao(&p, i), p.missoes[i].missao.titulo);
+            if !servem.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.label(texto::aula_mapa());
+                    egui::ComboBox::from_id_salt("aula_missao")
+                        .selected_text(rotulo(self.aula_missao))
+                        .width(260.0)
+                        .show_ui(ui, |ui| {
+                            for i in &servem {
+                                ui.selectable_value(&mut self.aula_missao, *i, rotulo(*i));
+                            }
+                        });
+                    if ui
+                        .button(texto::aula_abrir())
+                        .on_hover_text(texto::aula_abrir_dica())
+                        .clicked()
+                    {
+                        em_aula = Some(self.aula_missao);
+                    }
+                });
+            }
+        }
         // The mastery of the concepts: what the student already holds and what is still
         // to come (not in an exam).
         if p.pacote.prova.is_none() && p.pacote.interacao.medalhas {
@@ -579,6 +663,9 @@ impl App {
         }
         if let Some(i) = areia {
             self.abrir_areia(i);
+        }
+        if let Some(i) = em_aula {
+            self.abrir_aula(i);
         }
     }
 

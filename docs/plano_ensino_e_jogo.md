@@ -597,10 +597,32 @@ Sexta fase do Ensino dinâmico (2026-11-30): a recompensa passa a falar do racio
   mapa e `mapa::barra_de_dominio` (no mapa e no glossário).
 - **Chave do pacote.** `Interacao::medalhas`, ligada por padrão. Nunca em prova.
 
-Com a ED6 fecham as seis primeiras fases do Ensino dinâmico. Ficam para decisão própria: o modo
-aula no projetor (ED7), o cronômetro na cena para Tempos e Métodos (ED8), as paradas com pergunta
-durante a animação (ED9), o antes e depois em 3D (ED10), a montagem da linha por encaixe (ED11) e
-operar um turno ao vivo (ED12).
+Com a ED6 fecham as seis primeiras fases do Ensino dinâmico.
+
+### 5.3.7 Modo aula no projetor (ED7, degrau 1, feito)
+
+Sétima fase do Ensino dinâmico (2026-12-01): o professor conduz uma missão com a turma.
+
+- **Passos e votos** (`utsim_ensino_core::aula`). `passos(missao)` dá os passos da missão em aula
+  (`Situacao`, `Previsao`, `Decisao`, `Rodada`, `Confronto`; sem previsão ou sem alavancas, o
+  passo não existe). `serve` diz se a missão pode ser conduzida (as de modelagem não). `Votos`
+  guarda as mãos por opção em até duas votações (`votar_de_novo`, `mais_votada`, `empate`,
+  `acertos`, `ganho`) e os palpites de um número (`mediana`, `dentro`). `Aula` junta os votos da
+  missão, dá a previsão da turma como as respostas de uma tentativa (`previsao_da_turma`) e a
+  tabela dos votos (`ata`, `csv`).
+- **Tela** (`utsim_ensino_ui::aula`). `Tela::Aula`, `App::abrir_aula` e `App::sair_da_aula`. A
+  missão é o mesmo `EstadoMissao` da tela do aluno, com `aula: true`: a rodada aparece na tela e
+  não vai para o progresso, o diário, as medalhas nem o programa Lean Seis Sigma. A cena é o mesmo
+  palco, sem a volta ao mapa e sem a lista da missão, com os botões das alavancas só no passo da
+  decisão (`cena_trancada`). A letra cresce 1,35 vez.
+- **Votos guardados.** `Perfil::guardar_ata` acrescenta as linhas a `aulas/votos.csv` do perfil.
+- **Onde não entra.** Prova e missão de modelagem.
+- **Fica para o degrau 2:** os alunos votarem pelo próprio app, com um arquivo de voto na pasta
+  da turma que o app do professor relê. `Aula` e `Votos` já são serializáveis para isso.
+
+Ficam para decisão própria: os votos pela pasta da turma (ED7, degrau 2), o cronômetro na cena
+para Tempos e Métodos (ED8), as paradas com pergunta durante a animação (ED9), o antes e depois
+em 3D (ED10), a montagem da linha por encaixe (ED11) e operar um turno ao vivo (ED12).
 
 ### 5.4 Modo 3D (híbrido)
 

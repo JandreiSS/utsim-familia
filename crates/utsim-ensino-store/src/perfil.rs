@@ -144,6 +144,25 @@ impl Perfil {
         self.gravar_json(&format!("progresso/{}.json", slug(pacote)), p)
     }
 
+    /// Adds the votes of a class led in class mode (`utsim_ensino_core::aula`) to
+    /// `aulas/votos.csv` of the profile: one table with every class led on this computer,
+    /// to compare them later. The file starts with the mark that makes a spreadsheet read
+    /// the accents right.
+    pub fn guardar_ata(&self, linhas: &[utsim_ensino_core::aula::LinhaAta]) -> Result<PathBuf> {
+        use utsim_ensino_core::aula::{CABECALHO_ATA, csv};
+        let dir = self.dir.join("aulas");
+        std::fs::create_dir_all(&dir)?;
+        let arquivo = dir.join("votos.csv");
+        let mut texto = std::fs::read_to_string(&arquivo)
+            .unwrap_or_else(|_| format!("\u{feff}{CABECALHO_ATA}\n"));
+        if !texto.ends_with('\n') {
+            texto.push('\n');
+        }
+        texto.push_str(&csv(linhas));
+        std::fs::write(&arquivo, texto)?;
+        Ok(arquivo)
+    }
+
     /// The signed journal, in order.
     pub fn diario(&self) -> Vec<TentativaAssinada> {
         let mut files: Vec<PathBuf> = std::fs::read_dir(self.dir.join("diario"))

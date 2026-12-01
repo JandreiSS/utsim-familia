@@ -138,6 +138,9 @@ pub struct Alvos {
     pub certa: Option<usize>,
     /// The predictions are locked: nothing to click.
     pub travada: bool,
+    /// The option picked is the one the class voted the most (class mode), not the
+    /// answer of one student.
+    pub da_turma: bool,
 }
 
 /// What came out of drawing the scene.
@@ -901,8 +904,10 @@ pub fn desenhar(ui: &mut Ui, mc: &MissaoCarregada, d: &Decisoes, palco: &Palco) 
             }
             let abaixo = pe + vec2(0.0, raio.y + 11.0);
             let marca = match (escolhida, certa) {
+                (true, true) if al.da_turma => Some((texto::cena_previsao_turma_certa(), OK)),
                 (true, true) => Some((texto::cena_previsao_certa(), OK)),
                 (false, true) => Some((texto::cena_previsao_resposta(), OK)),
+                (true, false) if al.da_turma => Some((texto::cena_previsao_turma(), ambar)),
                 (true, false) => Some((texto::cena_previsao_sua(), ambar)),
                 (false, false) => None,
             };
