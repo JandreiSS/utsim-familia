@@ -19,6 +19,7 @@
 //! - [`aula`]: the class mode (steps of a mission on the projector, votes of the class);
 //! - [`campanha`]: the built-in campaign;
 //! - [`cronometro`]: the stopwatch on the scene (the sample timed by the student);
+//! - [`paradas`]: the stops of an animation with a question about what is happening;
 //! - [`competencias`]: the solved missions as practice in the Seis Sigma curriculum.
 
 pub mod aula;
@@ -42,6 +43,7 @@ pub mod modelagem;
 pub mod motor;
 pub mod nota;
 pub mod pacote;
+pub mod paradas;
 pub mod pecas;
 pub mod progresso;
 pub mod prova;

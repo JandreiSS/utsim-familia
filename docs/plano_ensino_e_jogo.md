@@ -698,7 +698,31 @@ dado e a nota depende dele.
 - **Fica para depois:** os elementos do ciclo (cronometrar cada parte do ciclo), a tela do
   cronômetro no editor de missões e o cronômetro no modo aula.
 
-Ficam para decisão própria: as paradas com pergunta durante a animação (ED9), o antes e depois
+### 5.3.11 Paradas com pergunta (ED9, degrau 1, feito)
+
+Nona fase do Ensino dinâmico (2026-12-02): a animação para sozinha e pergunta o que está
+acontecendo, para o aluno ler a cena em vez de só assistir.
+
+- **Núcleo** (`utsim_ensino_core::paradas`). `paradas(replay)` percorre o rastro uma vez e devolve
+  até três `Parada`s em ordem de tempo: `Tipo::Fila` (a maior fila da rodada, de três peças ou
+  mais, no instante do pico, com a resposta certa tirada do estado da máquina que ela alimenta),
+  `Tipo::Bloqueio` (o primeiro bloqueio de uma máquina) e `Tipo::Quebra` (a primeira quebra).
+  Cada parada tem três respostas (`Causa`: não dá conta, quebrada, bloqueada, sem peça, em setup,
+  sem operador), todas sobre a mesma máquina, e a certa muda de lugar de uma parada para a
+  seguinte. Duas paradas a menos de 1 % da rodada uma da outra viram uma.
+- **Pacote.** `interacao.paradas` (ligado por padrão) e `Pacote::paradas`, desligado em prova.
+- **Tela** (`utsim_ensino_ui::paradas`). `EstadoMissao.paradas` acompanha a replicação da cena e
+  recalcula as paradas quando ela muda. Só o último passo de reprodução conta: um salto não
+  para em nada, e um salto seguido de um passo no mesmo quadro também não. O quadro fica sob os
+  controles da cena e não conta na altura da cena fixa. A máquina da pergunta fica acesa pelo
+  foco da cena.
+- **Onde não entra.** Prova, modo aula, a observação do cronômetro e a vista em esquema (missões
+  sem enunciado desenhado).
+- **Nada é guardado.** As respostas não vão para o progresso, o diário ou o professor.
+- **Fica para o degrau 2:** guardar as respostas (acertos por missão) e mostrá-las ao professor,
+  as paradas no modo aula (a turma vota) e na vista em esquema.
+
+Ficam para decisão própria: o antes e depois
 em 3D (ED10), a montagem da linha por encaixe (ED11) e operar um turno ao vivo (ED12).
 
 ### 5.4 Modo 3D (híbrido)

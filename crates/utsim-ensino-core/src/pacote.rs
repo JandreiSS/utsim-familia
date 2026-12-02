@@ -45,6 +45,10 @@ pub struct Interacao {
     /// The medals of each mission and the mastery of the concepts.
     #[serde(default = "sim")]
     pub medalhas: bool,
+    /// The animation of a run stops by itself at notable instants and asks what is
+    /// happening there ([`crate::paradas`]).
+    #[serde(default = "sim")]
+    pub paradas: bool,
 }
 
 impl Default for Interacao {
@@ -54,6 +58,7 @@ impl Default for Interacao {
             apostas: true,
             dicas_na_cena: true,
             medalhas: true,
+            paradas: true,
         }
     }
 }
@@ -110,6 +115,11 @@ impl Pacote {
     /// when the package and the mission have it.
     pub fn previa(&self, missao: &Missao) -> bool {
         self.prova.is_none() && self.interacao.previa && missao.tem_previa()
+    }
+
+    /// Whether the animations of this package stop with a question: never in an exam.
+    pub fn paradas(&self) -> bool {
+        self.prova.is_none() && self.interacao.paradas
     }
 }
 

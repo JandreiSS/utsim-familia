@@ -41,6 +41,7 @@ const PALAVRAS: &[(&str, &str)] = &[
     ("camara", "câmara"),
     ("medicos", "médicos"),
     ("lancamento", "lançamento"),
+    ("pulmao", "pulmão"),
 ];
 
 /// The name of a model object as the student reads it: `maq1` is "Máquina 1",

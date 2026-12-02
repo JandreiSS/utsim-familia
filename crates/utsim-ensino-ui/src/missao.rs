@@ -147,6 +147,8 @@ pub struct EstadoMissao {
     /// The stopwatch of a mission that has one (`crate::cronometro`): the sample the
     /// student times over the observation playing on the scene.
     pub cronometro: Option<crate::cronometro::EstadoCronometro>,
+    /// The stops with a question of the replication on the scene (`crate::paradas`).
+    pub paradas: Option<crate::paradas::EstadoParadas>,
 }
 
 impl EstadoMissao {
@@ -186,6 +188,7 @@ impl EstadoMissao {
             aula: false,
             cena_trancada: false,
             cronometro: None,
+            paradas: None,
             pacote,
         }
     }
@@ -747,6 +750,10 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
             .previsoes
             .insert(id, RespostaPrevisao::Escolha(i));
     }
+    let paradas_ativas = crate::paradas::ativas(m);
+    // The card of a stop does not count in the height of the stage: a pinned stage stays
+    // pinned while it is there.
+    let mut fora_da_medida = 0.0;
     if atual && let Some(a) = m.animacao.as_mut() {
         crate::grafico::linha_do_tempo(ui, a);
         ui.horizontal_wrapped(|ui| {
@@ -768,6 +775,14 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
             // Tags without the word of the state: the colours are told here.
             Animacao::legenda(ui);
         }
+        // A stop with a question, under the scene it asks about; its machine is lit.
+        if paradas_ativas {
+            let antes = ui.cursor().top();
+            if let Some(objeto) = crate::paradas::quadro(ui, &mut m.paradas, a) {
+                m.foco = Some((objeto, agora + 0.5));
+            }
+            fora_da_medida = ui.cursor().top() - antes;
+        }
         // The stopwatch is marked here, under the station the student is watching.
         if crate::cronometro::tem(m) {
             crate::cronometro::controle_na_cena(ui, m);
@@ -777,7 +792,7 @@ pub fn palco(app: &mut App, ui: &mut Ui, altura: Option<f32>) {
         ui.label(RichText::new(texto::cena_viva_mudou()).color(AMARELO));
     }
     let indice = m.indice;
-    app.palco_altura = Some((indice, ui.cursor().top() - topo));
+    app.palco_altura = Some((indice, ui.cursor().top() - topo - fora_da_medida));
     if trocar {
         app.palco_solto = !solto;
     }

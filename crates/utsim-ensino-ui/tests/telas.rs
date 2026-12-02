@@ -1587,6 +1587,245 @@ fn amostra_do_cronometro_vale_nota_na_missao_6_5() {
     assert!(!outro.abrir_aula(i));
 }
 
+/// Mission `id` open and run with its reference decisions; the animation of the run on
+/// the scene, paused at the start.
+fn missao_rodada(app: &mut App, ctx: &Context, id: &str) -> usize {
+    let p = app.pacote.clone().unwrap();
+    let i = p.missoes.iter().position(|m| m.missao.id == id).unwrap();
+    app.abrir_missao(i);
+    {
+        let m = app.missao.as_mut().unwrap();
+        let mc = m.missao().clone();
+        m.tentativa.decisoes = mc.missao.completar(&mc.missao.referencia);
+        // The answers do not matter here: any answer to each prediction.
+        for q in &mc.missao.previsao {
+            let r = match q {
+                utsim_ensino_core::missao::Previsao::Escolha { .. } => RespostaPrevisao::Escolha(0),
+                _ => RespostaPrevisao::Valor(1.0),
+            };
+            m.tentativa.previsoes.insert(q.id().to_string(), r);
+        }
+        m.simular("2027001".into(), &NaHora, None);
+    }
+    frames(app, ctx, 3);
+    let m = app.missao.as_mut().unwrap();
+    assert!(m.resultado.is_some() && m.cena_viva, "{id}");
+    m.animacao.as_mut().unwrap().pausado = true;
+    i
+}
+
+/// Plays the animation from just before instant `t` for a few frames.
+fn tocar_ate(app: &mut App, ctx: &Context, t: f64) {
+    {
+        let a = app.missao.as_mut().unwrap().animacao.as_mut().unwrap();
+        a.ir_para((t - 0.02).max(0.0));
+        a.pausado = false;
+    }
+    // The jump is seen in one frame; the play crosses the instant in the next ones.
+    frames(app, ctx, 4);
+}
+
+#[test]
+fn paradas_com_pergunta_na_cena() {
+    use utsim_ensino_core::paradas::{Causa, Tipo};
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let mut app = app_em(dir.path());
+    app.salvar_identidade("Ana Lima", "2027001", "");
+    missao_rodada(&mut app, &ctx, "ato1/furadeira");
+    frames(&mut app, &ctx, 2);
+    // The stops of the replication on the scene: the queue in front of the drill.
+    let lista = {
+        let e = app
+            .missao
+            .as_ref()
+            .unwrap()
+            .paradas
+            .as_ref()
+            .expect("as paradas");
+        assert!(e.atual.is_none());
+        e.lista.clone()
+    };
+    let fila = lista
+        .iter()
+        .position(|p| p.tipo == Tipo::Fila)
+        .expect("a fila");
+    let tp = lista[fila].t;
+    // A jump over the stop does not stop: it is no play.
+    {
+        let a = app.missao.as_mut().unwrap().animacao.as_mut().unwrap();
+        a.ir_para(tp + 5.0);
+    }
+    frames(&mut app, &ctx, 2);
+    assert!(
+        app.missao
+            .as_ref()
+            .unwrap()
+            .paradas
+            .as_ref()
+            .unwrap()
+            .atual
+            .is_none()
+    );
+
+    // Playing over it stops there, with the card and the machine lit on the scene.
+    tocar_ate(&mut app, &ctx, tp);
+    {
+        let m = app.missao.as_ref().unwrap();
+        let e = m.paradas.as_ref().unwrap();
+        assert_eq!(e.atual, Some(fila));
+        let a = m.animacao.as_ref().unwrap();
+        assert!(a.pausado);
+        assert!((a.t - tp).abs() < 1e-9);
+        assert_eq!(
+            m.foco.as_ref().map(|f| f.0.as_str()),
+            Some(lista[fila].maquina.as_str())
+        );
+    }
+    // A wrong answer, then on.
+    let errada = (lista[fila].certa + 1) % 3;
+    app.missao
+        .as_mut()
+        .unwrap()
+        .paradas
+        .as_mut()
+        .unwrap()
+        .responder(errada);
+    frames(&mut app, &ctx, 2);
+    {
+        let m = app.missao.as_mut().unwrap();
+        let e = m.paradas.as_mut().unwrap();
+        assert_eq!(e.respostas[fila], Some(errada));
+        // A second answer does not change the first.
+        e.responder(lista[fila].certa);
+        assert_eq!(e.respostas[fila], Some(errada));
+        e.continuar(m.animacao.as_mut().unwrap());
+    }
+    frames(&mut app, &ctx, 2);
+    assert!(
+        !app.missao
+            .as_ref()
+            .unwrap()
+            .animacao
+            .as_ref()
+            .unwrap()
+            .pausado
+    );
+    // A stop seen does not stop again.
+    tocar_ate(&mut app, &ctx, tp);
+    assert!(
+        app.missao
+            .as_ref()
+            .unwrap()
+            .paradas
+            .as_ref()
+            .unwrap()
+            .atual
+            .is_none()
+    );
+
+    // Nothing is kept: the journal has the graded run only, with no answer of a stop.
+    let gravado: String = std::fs::read_dir(dir.path().join("diario"))
+        .unwrap()
+        .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+        .collect();
+    assert!(!gravado.contains("paradas") && !gravado.contains("NaoDaConta"));
+
+    // Mission 3.2: the lathe blocked by the full buffer, answered right.
+    missao_rodada(&mut app, &ctx, "ato3/pulmao");
+    frames(&mut app, &ctx, 2);
+    let lista = app
+        .missao
+        .as_ref()
+        .unwrap()
+        .paradas
+        .as_ref()
+        .unwrap()
+        .lista
+        .clone();
+    let b = lista
+        .iter()
+        .position(|p| p.tipo == Tipo::Bloqueio)
+        .expect("o bloqueio");
+    // The run plays from the start of the work, and the lathe blocks early: the animation
+    // may have stopped there by itself already.
+    if app.missao.as_ref().unwrap().paradas.as_ref().unwrap().atual != Some(b) {
+        tocar_ate(&mut app, &ctx, lista[b].t);
+    }
+    {
+        let m = app.missao.as_mut().unwrap();
+        let e = m.paradas.as_mut().unwrap();
+        assert_eq!(e.atual, Some(b));
+        assert!((m.animacao.as_ref().unwrap().t - lista[b].t).abs() < 1e-9);
+        assert!(matches!(
+            lista[b].opcoes[lista[b].certa],
+            Causa::Bloqueada { .. }
+        ));
+        e.responder(lista[b].certa);
+    }
+    frames(&mut app, &ctx, 2);
+    // "No more stops": the rest of the replication plays through.
+    {
+        let m = app.missao.as_mut().unwrap();
+        let e = m.paradas.as_mut().unwrap();
+        e.desligadas = true;
+        e.continuar(m.animacao.as_mut().unwrap());
+    }
+    if let Some(depois) = lista.get(b + 1) {
+        tocar_ate(&mut app, &ctx, depois.t);
+        assert!(
+            app.missao
+                .as_ref()
+                .unwrap()
+                .paradas
+                .as_ref()
+                .unwrap()
+                .atual
+                .is_none()
+        );
+    }
+
+    // Playing on without an answer closes the card, and the stop counts as seen.
+    missao_rodada(&mut app, &ctx, "ato1/furadeira");
+    frames(&mut app, &ctx, 2);
+    tocar_ate(&mut app, &ctx, tp);
+    assert!(
+        app.missao
+            .as_ref()
+            .unwrap()
+            .paradas
+            .as_ref()
+            .unwrap()
+            .atual
+            .is_some()
+    );
+    app.missao
+        .as_mut()
+        .unwrap()
+        .animacao
+        .as_mut()
+        .unwrap()
+        .pausado = false;
+    frames(&mut app, &ctx, 2);
+    {
+        let e = app.missao.as_ref().unwrap().paradas.as_ref().unwrap();
+        assert!(e.atual.is_none() && e.vistas[fila] && e.respostas[fila].is_none());
+    }
+
+    // Not in class mode, and the package turns them off.
+    app.config.professor = true;
+    assert!(app.abrir_aula(0));
+    frames(&mut app, &ctx, 2);
+    assert!(!utsim_ensino_ui::paradas::ativas(
+        app.missao.as_ref().unwrap()
+    ));
+    app.sair_da_aula();
+    let mut p = (*app.pacote.clone().unwrap()).clone();
+    p.pacote.interacao.paradas = false;
+    let m = utsim_ensino_ui::missao::EstadoMissao::new(Arc::new(p), 0, 0);
+    assert!(!utsim_ensino_ui::paradas::ativas(&m));
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

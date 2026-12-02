@@ -7,6 +7,7 @@
 //! - [`missao`]: the mission screen (statement, prediction, levers, results, hints) and
 //!   the sandbox;
 //! - [`cronometro`]: the stopwatch on the scene (the student times the cycles);
+//! - [`paradas`]: the stops of the animation with a question;
 //! - [`vista2d`]: the animated schematic view;
 //! - [`turma`]: the student's class tab and the teacher's panel;
 //! - [`voto`]: the student's side of a class led by the teacher (the votes by the app);
@@ -20,6 +21,7 @@ pub mod editor;
 pub mod grafico;
 mod mapa;
 pub mod missao;
+pub mod paradas;
 pub mod pecas;
 pub mod previa;
 pub mod texto;

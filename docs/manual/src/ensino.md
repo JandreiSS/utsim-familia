@@ -227,6 +227,18 @@ As medalhas aparecem sob o resultado, as ganhas em dourado e as outras em contor
 
 Medalhas e domínio não aparecem numa prova. O professor os desliga com `interacao: (medalhas: false)` no `pacote.ron`.
 
+**Paradas com pergunta.** Enquanto a replicação toca na cena, a animação para sozinha em até três instantes que valem a pena olhar, e um quadro sob a cena pergunta o que está acontecendo ali, com três respostas. A máquina da pergunta fica acesa na cena. Os instantes saem da própria replicação, sem trabalho de quem escreveu a missão:
+
+- **A maior fila da rodada**, no instante em que ela chega ao máximo: "Por que tantas peças esperam antes de Furação agora?". A resposta certa é o que a máquina depois da fila está fazendo naquele instante: trabalhando sem parar e sem dar conta, quebrada, bloqueada, em setup ou à espera de um operador. Uma fila de menos de três peças não para a animação.
+- **O primeiro bloqueio de uma máquina**: ela terminou a peça e não há lugar livre no próximo objeto.
+- **A primeira quebra de uma máquina.**
+
+Depois da resposta, o quadro marca a certa e diz se você acertou. "Continuar" volta a tocar, e "Não parar mais nesta replicação" desliga o resto das paradas daquela replicação. "Continuar sem responder", ou tocar de novo pelos controles, pula a pergunta.
+
+A animação só para quando está tocando. Um salto na linha do tempo, "Do início" ou "ver na cena" passam por cima das paradas, e uma parada já vista não para de novo na mesma replicação. As paradas valem para a replicação de uma rodada e para as da fábrica ao vivo, que são outras replicações e têm outras paradas.
+
+As respostas não valem nota e não ficam guardadas. As paradas não aparecem numa prova, no modo aula nem durante a observação do cronômetro, e as missões sem enunciado desenhado, que mostram o esquema de caixas, ainda não as têm. O professor as desliga com `interacao: (paradas: false)` no `pacote.ron`.
+
 **A fila no tempo.** Sob o resultado, um gráfico mostra a mesma replicação ao longo do tempo: quantas peças esperavam em cada fila e quantas estavam no sistema (em espera e em trabalho). Ele acompanha a animação. A parte já mostrada fica forte, o resto fica apagado, e uma linha vertical marca o instante. Clique ou arraste sobre o gráfico para levar a animação, e a cena, a outro instante. Com o cursor parado sobre ele, aparecem os números de todas as séries naquele instante.
 
 Com "Comparar com o estado inicial" marcado, o estado inicial fica ao lado da sua tentativa, na mesma escala. Na missão 1.1, por exemplo, a fila da furação sobe sem parar no estado inicial e fica rente ao chão depois da segunda máquina. A comparação só aparece quando as decisões da rodada são diferentes das iniciais. A tabela sob o gráfico dá a média no tempo e o máximo de cada série, antes e depois. Num modelo com mais de quatro filas, o gráfico mostra as quatro maiores.

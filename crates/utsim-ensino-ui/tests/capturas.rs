@@ -827,6 +827,89 @@ fn telas_do_cronometro_com_nota() {
 }
 
 #[test]
+fn telas_das_paradas() {
+    use utsim_ensino_core::paradas::Tipo;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Souza", "2027001", "ana");
+    let mut cap = Captura::new(Context::default(), vec2(1180.0, 900.0));
+    let p = app.pacote.clone().unwrap();
+    // A run of a mission, then its animation played over the stop of kind `tipo`.
+    let parar = |app: &mut App, cap: &mut Captura, id: &str, tipo: Tipo| {
+        let i = p.missoes.iter().position(|m| m.missao.id == id).unwrap();
+        app.abrir_missao(i);
+        {
+            let m = app.missao.as_mut().unwrap();
+            let mc = m.missao().clone();
+            for q in &mc.missao.previsao {
+                let r = match q {
+                    utsim_ensino_core::missao::Previsao::Escolha { .. } => {
+                        RespostaPrevisao::Escolha(0)
+                    }
+                    _ => RespostaPrevisao::Valor(1.0),
+                };
+                m.tentativa.previsoes.insert(q.id().to_string(), r);
+            }
+            m.simular("2027001".into(), &NaHora, None);
+        }
+        let _ = cap.imagem(3, |ui| app.draw(ui));
+        // The run may have stopped there already; else it plays over the stop.
+        let (tp, ja) = {
+            let m = app.missao.as_mut().unwrap();
+            let e = m.paradas.as_mut().expect("as paradas");
+            let i = e
+                .lista
+                .iter()
+                .position(|x| x.tipo == tipo)
+                .expect("a parada");
+            let ja = e.atual == Some(i);
+            if !ja {
+                e.atual = None;
+            }
+            (e.lista[i].t, ja)
+        };
+        if !ja {
+            let a = app.missao.as_mut().unwrap().animacao.as_mut().unwrap();
+            a.ir_para((tp - 0.02).max(0.0));
+            a.pausado = false;
+            let _ = cap.imagem(4, |ui| app.draw(ui));
+        }
+        assert_eq!(
+            app.missao.as_ref().unwrap().animacao.as_ref().unwrap().t,
+            tp
+        );
+    };
+    parar(&mut app, &mut cap, "ato1/furadeira", Tipo::Fila);
+    let img = cap.imagem(2, |ui| app.draw(ui));
+    salvar(&img, "l1_parada_da_fila");
+    assert!(distintas(&img) > 10);
+    // A wrong answer.
+    {
+        let e = app.missao.as_mut().unwrap().paradas.as_mut().unwrap();
+        let i = e.atual.unwrap();
+        let errada = (e.lista[i].certa + 1) % 3;
+        e.responder(errada);
+    }
+    let img = cap.imagem(2, |ui| app.draw(ui));
+    salvar(&img, "l2_parada_resposta_errada");
+
+    parar(&mut app, &mut cap, "ato3/pulmao", Tipo::Bloqueio);
+    {
+        let e = app.missao.as_mut().unwrap().paradas.as_mut().unwrap();
+        let i = e.atual.unwrap();
+        let certa = e.lista[i].certa;
+        e.responder(certa);
+    }
+    let img = cap.imagem(2, |ui| app.draw(ui));
+    salvar(&img, "l3_parada_do_bloqueio_certa");
+
+    parar(&mut app, &mut cap, "ato3/manutencao", Tipo::Quebra);
+    let img = cap.imagem(2, |ui| app.draw(ui));
+    salvar(&img, "l4_parada_da_quebra");
+    assert!(distintas(&img) > 10);
+}
+
+#[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
