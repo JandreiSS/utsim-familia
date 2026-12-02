@@ -290,6 +290,9 @@ fn corrigir_trabalho(
         indice.push(i);
     }
     let cenarios = rodar(m, &t.registro, &lista, &|_| true).map_err(|e| e.to_string())?;
+    // The true cycles of the observation of this student, where the sample is graded.
+    let ciclos =
+        utsim_ensino_core::motor::ciclos_avaliados(m, &t.registro).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for (tent, i) in t.tentativas.iter().zip(indice) {
         let mut c = cenarios[i].clone();
@@ -300,6 +303,7 @@ fn corrigir_trabalho(
             aluno: c,
             referencia: cenarios[1].clone(),
             modelo: m.modelo.clone(),
+            ciclos: ciclos.clone(),
         };
         let r = corrigir(&m.missao, &pacote.pacote.pesos, &sim, tent).map_err(|e| e.to_string())?;
         out.push((tent.clone(), r));

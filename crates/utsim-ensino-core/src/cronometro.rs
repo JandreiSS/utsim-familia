@@ -10,6 +10,12 @@
 //!
 //! The observation ([`crate::motor::observacao`]) is replication 0 of the initial state of
 //! the student: the same for the student and for whoever checks the sample later.
+//!
+//! A mission may grade the sample (`vale_nota`): it travels in the attempt, signed with
+//! it; the questions of the mission are about it ([`QuestaoAmostra`]: the right answer
+//! comes from the sample of the student); and the grade sets it against the model
+//! ([`avaliar`]): accepted when it has the readings the mission asks for and its mean is
+//! within the error of the true time of the station.
 
 use std::collections::BTreeMap;
 
@@ -25,6 +31,9 @@ fn cinco() -> usize {
 }
 fn cinco_por_cento() -> f64 {
     0.05
+}
+fn falso(b: &bool) -> bool {
+    !*b
 }
 
 /// The stopwatch of a mission (`cronometro` in `missao.ron`).
@@ -44,6 +53,10 @@ pub struct Cronometro {
     /// 95 % confidence.
     #[serde(default = "cinco_por_cento")]
     pub erro: f64,
+    /// The sample is graded: it goes in the attempt, the mission asks about it and the
+    /// grade sets it against the model. Without it the stopwatch is practice.
+    #[serde(default, skip_serializing_if = "falso")]
+    pub vale_nota: bool,
 }
 
 /// One true cycle of the station in the observation.
@@ -169,6 +182,23 @@ impl Amostra {
         ))
     }
 
+    /// The readings as CSV with `;` and the decimal comma, as the data of the missions:
+    /// one row per reading, with its instants and the time of the cycle.
+    pub fn csv(&self) -> String {
+        use crate::nota::fmt_num;
+        let mut s = String::from("leitura;inicio;fim;tempo\n");
+        for (i, l) in self.leituras.iter().enumerate() {
+            s.push_str(&format!(
+                "{};{};{};{}\n",
+                i + 1,
+                fmt_num(l.inicio, 4),
+                fmt_num(l.fim, 4),
+                fmt_num(l.tempo(), 4)
+            ));
+        }
+        s
+    }
+
     /// Cycles to time for a relative error `erro` of the mean at 95 % confidence, with
     /// this sample as the pilot: `n = (1,96 · s / (erro · média))²`, rounded up (the
     /// recipe of `Calculo::Ciclos`). `None` with fewer than two readings.
@@ -270,5 +300,109 @@ pub fn conferir(amostra: &Amostra, ciclos: &[Ciclo]) -> Conferencia {
         ciclos: ciclos.len(),
         erro_de_leitura: media(&absolutos),
         vies: media(&erros),
+    }
+}
+
+/// What a question asks about the sample of the student.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum QuestaoAmostra {
+    /// The mean of the timed cycles.
+    Media,
+    /// Normal time: the mean × the rating (`1.1` is 110 %).
+    TempoNormal { ritmo: f64 },
+    /// Standard time: the normal time × (1 + allowances).
+    TempoPadrao { ritmo: f64, tolerancia: f64 },
+    /// Cycles to time for a relative error `erro` at 95 % confidence, with the sample as
+    /// the pilot.
+    Ciclos { erro: f64 },
+}
+
+impl QuestaoAmostra {
+    /// The right answer for `amostra` (`None` when the sample is too small for it).
+    pub fn valor(&self, amostra: &Amostra) -> Option<f64> {
+        match self {
+            QuestaoAmostra::Media => amostra.media(),
+            QuestaoAmostra::TempoNormal { ritmo } => amostra.tempo_normal(*ritmo),
+            QuestaoAmostra::TempoPadrao { ritmo, tolerancia } => {
+                amostra.tempo_padrao(*ritmo, *tolerancia)
+            }
+            QuestaoAmostra::Ciclos { erro } => amostra.ciclos_necessarios(*erro).map(|n| n as f64),
+        }
+    }
+}
+
+/// The share of the performance of an accepted sample that is smaller than the size its
+/// own numbers ask for: the mean came out right, with fewer cycles than it takes to trust
+/// it.
+pub const DESEMPENHO_AMOSTRA_CURTA: f64 = 0.85;
+/// The most a sample that is not accepted is worth.
+pub const DESEMPENHO_NAO_ACEITA: f64 = 0.7;
+
+/// The sample of an attempt as the grade sees it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ResultadoAmostra {
+    /// The readings of the sample, and those the mission asks for.
+    pub n: usize,
+    pub minimo: usize,
+    pub media: Option<f64>,
+    /// The true time of the station: the mean of every cycle of the observation.
+    pub media_verdadeira: Option<f64>,
+    /// How far the mean of the sample is from it, as a fraction of it (with its sign).
+    pub erro_da_media: Option<f64>,
+    /// The error the mission accepts.
+    pub alvo: f64,
+    /// The mean reading error (without sign) and the bias (with it).
+    pub erro_de_leitura: Option<f64>,
+    pub vies: Option<f64>,
+    /// Readings taken with the station idle, and readings of a cycle already timed.
+    pub sem_ciclo: usize,
+    pub repetidas: usize,
+    /// The cycles the sample itself says should be timed.
+    pub necessarios: Option<u64>,
+    /// Enough readings and the mean within the error.
+    pub aceita: bool,
+    /// What the sample is worth in the grade, 0 to 1.
+    pub desempenho: f64,
+}
+
+/// Grades `amostra` against the true `ciclos` of the observation: accepted with at least
+/// `cfg.minimo` readings and the mean within `cfg.erro` of the true one. An accepted
+/// sample is worth everything when it also has the cycles its own numbers ask for, and
+/// [`DESEMPENHO_AMOSTRA_CURTA`] otherwise. One that is not accepted loses value as the
+/// mean goes from the error to twice the error.
+pub fn avaliar(cfg: &Cronometro, amostra: Option<&Amostra>, ciclos: &[Ciclo]) -> ResultadoAmostra {
+    let vazia = Amostra::default();
+    let amostra = amostra.unwrap_or(&vazia);
+    let conf = conferir(amostra, ciclos);
+    let erro = conf.erro_da_media(amostra);
+    let n = amostra.n();
+    let necessarios = amostra.ciclos_necessarios(cfg.erro);
+    let aceita = n >= cfg.minimo && erro.is_some_and(|e| e.abs() <= cfg.erro + 1e-12);
+    let desempenho = match erro {
+        _ if n < cfg.minimo => 0.0,
+        Some(_) if aceita => {
+            if necessarios.is_some_and(|k| n as u64 >= k) {
+                1.0
+            } else {
+                DESEMPENHO_AMOSTRA_CURTA
+            }
+        }
+        Some(e) => DESEMPENHO_NAO_ACEITA * (2.0 - e.abs() / cfg.erro).clamp(0.0, 1.0),
+        None => 0.0,
+    };
+    ResultadoAmostra {
+        n,
+        minimo: cfg.minimo,
+        media: amostra.media(),
+        media_verdadeira: conf.media_verdadeira,
+        erro_da_media: erro,
+        alvo: cfg.erro,
+        erro_de_leitura: conf.erro_de_leitura,
+        vies: conf.vies,
+        sem_ciclo: conf.sem_ciclo,
+        repetidas: conf.repetidas,
+        necessarios,
+        aceita,
+        desempenho,
     }
 }

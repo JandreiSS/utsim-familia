@@ -1388,6 +1388,205 @@ fn cronometro_na_cena_da_missao_6_4() {
     assert!(app.missao.as_ref().unwrap().cronometro.is_none());
 }
 
+/// Mission 6.5 open for a student whose station gives an accepted sample to whoever marks
+/// the right instants (most do, as the 95 % of the recipe promises): the app, the index of
+/// the mission and the record of the student.
+fn missao_6_5(dir: &std::path::Path) -> (App, usize, String) {
+    use utsim_ensino_core::cronometro::{Amostra, avaliar};
+    let p = utsim_ensino_core::campanha::carregar_campanha().unwrap();
+    let i = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/cronoanalise")
+        .unwrap();
+    let mc = &p.missoes[i];
+    let cfg = mc.missao.cronometro_avaliado().unwrap();
+    let registro = (1..40)
+        .map(|k| format!("20270{k:02}"))
+        .find(|r| {
+            let cs = utsim_ensino_core::motor::ciclos_avaliados(mc, r).unwrap();
+            let mut a = Amostra::default();
+            for c in &cs[..amostra_certa(&cs, cfg.minimo, cfg.erro)] {
+                a.marcar(c.inicio, c.fim);
+            }
+            avaliar(cfg, Some(&a), &cs).desempenho == 1.0
+        })
+        .unwrap();
+    let mut app = App::com(Perfil::em(dir), Arc::new(NaHora), || 1_800_000_000_000);
+    app.salvar_identidade("Ana Lima", &registro, "");
+    app.abrir_missao(i);
+    (app, i, registro)
+}
+
+/// How many of the first cycles make a sample of the size its own numbers ask for.
+fn amostra_certa(cs: &[utsim_ensino_core::cronometro::Ciclo], minimo: usize, erro: f64) -> usize {
+    let mut n = minimo;
+    loop {
+        let mut a = utsim_ensino_core::cronometro::Amostra::default();
+        for c in &cs[..n] {
+            a.marcar(c.inicio, c.fim);
+        }
+        match a.ciclos_necessarios(erro) {
+            Some(k) if (k as usize) > n && (k as usize) <= cs.len() => n = k as usize,
+            _ => return n,
+        }
+    }
+}
+
+/// The student answers the questions of mission 6.5 from the sample on the stopwatch,
+/// with the right justifications.
+fn responder_pela_amostra(app: &mut App) {
+    use utsim_ensino_core::missao::Previsao;
+    let m = app.missao.as_mut().unwrap();
+    let a = m.cronometro.as_ref().unwrap().amostra.clone();
+    let mc = m.missao().clone();
+    for q in &mc.missao.previsao {
+        if let Previsao::Amostra { id, questao, .. } = q {
+            m.tentativa.previsoes.insert(
+                id.clone(),
+                RespostaPrevisao::Valor(questao.valor(&a).unwrap()),
+            );
+        }
+    }
+    m.tentativa.justificativas = vec![Some(0), Some(0)];
+}
+
+#[test]
+fn amostra_do_cronometro_vale_nota_na_missao_6_5() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let (mut app, i, registro) = missao_6_5(&dir.path().join("aluno"));
+    frames(&mut app, &ctx, 3);
+    let (ciclos, minimo, erro) = {
+        let m = app.missao.as_mut().unwrap();
+        let cfg = m.missao().missao.cronometro_avaliado().unwrap().clone();
+        let c = m.cronometro.as_ref().expect("o cronômetro da missão");
+        assert!(c.pronto && c.avaliada.is_none());
+        m.animacao.as_mut().unwrap().pausado = true;
+        (c.ciclos.clone(), cfg.minimo, cfg.erro)
+    };
+    assert!(ciclos.len() >= 60);
+
+    // The student times the cycles the sample itself asks for, at the right instants.
+    let n = amostra_certa(&ciclos, minimo, erro);
+    for c in &ciclos[..n] {
+        let m = app.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().ir_para(c.fim);
+        let cron = m.cronometro.as_mut().unwrap();
+        cron.marcar(c.inicio);
+        cron.marcar(c.fim);
+    }
+    frames(&mut app, &ctx, 2);
+    // The answers come from the sample, and the run takes the sample with it.
+    responder_pela_amostra(&mut app);
+    app.missao
+        .as_mut()
+        .unwrap()
+        .simular(registro.clone(), &NaHora, None);
+    frames(&mut app, &ctx, 3);
+    {
+        let m = app.missao.as_ref().unwrap();
+        let r = m.resultado.as_ref().expect("resultado");
+        let ra = r.amostra.as_ref().expect("a amostra na nota");
+        assert!(ra.aceita && ra.n == n, "{ra:?}");
+        assert!(r.previsoes.iter().all(|p| p.certa), "{:?}", r.previsoes);
+        assert!(r.resolvida);
+        assert_eq!((r.estrelas, r.nota), (3, 100.0));
+        let cron = m.cronometro.as_ref().unwrap();
+        assert!(cron.ja_avaliada());
+        assert!(m.previsao_travada);
+        // The observation stayed on the scene.
+        assert_eq!(m.animacao.as_ref().unwrap().replay.stop_time, 2400.0);
+    }
+    assert!(
+        app.progresso
+            .registro("ato6/cronoanalise")
+            .is_some_and(|r| r.resolvida)
+    );
+    // The sample is in the signed attempt of the journal.
+    let gravado: String = std::fs::read_dir(dir.path().join("aluno").join("diario"))
+        .unwrap()
+        .map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap())
+        .collect();
+    assert!(gravado.contains("leituras"));
+
+    // One more reading: the sample is another, and its numbers are hidden again (the
+    // questions open for it).
+    {
+        let m = app.missao.as_mut().unwrap();
+        let c = ciclos[n];
+        let cron = m.cronometro.as_mut().unwrap();
+        cron.marcar(c.inicio);
+        cron.marcar(c.fim);
+        assert!(!cron.ja_avaliada());
+    }
+    frames(&mut app, &ctx, 2);
+
+    // The mission opened again brings the sample of the attempt back.
+    app.abrir_missao(i);
+    frames(&mut app, &ctx, 3);
+    {
+        let cron = app.missao.as_ref().unwrap().cronometro.as_ref().unwrap();
+        assert_eq!(cron.amostra.n(), n);
+        assert!(cron.ja_avaliada());
+    }
+
+    // The teacher grades the delivery: the same result from the signed sample, and the
+    // sample in the cell of the matrix.
+    let p = app.pacote.clone().unwrap();
+    let entrega = app.perfil.entrega().unwrap();
+    let correcao = utsim_ensino_store::correcao::corrigir_turma(
+        &p,
+        utsim_ensino_core::pacote::Registro::Melhor,
+        &[],
+        &[entrega],
+        &|_, _| {},
+        &std::sync::atomic::AtomicBool::new(false),
+    );
+    let linha = correcao
+        .matriz
+        .linhas
+        .iter()
+        .find(|l| l.aluno.registro == registro)
+        .expect("o aluno na matriz");
+    let cel = linha.celulas[i].as_ref().expect("a missão 6.5 na matriz");
+    assert!(cel.resolvida && cel.nota == 100.0);
+    let (lidas, desvio) = cel.amostra.expect("a amostra na célula");
+    assert_eq!(lidas, n);
+    assert!(desvio.unwrap().abs() <= erro);
+
+    // Another student marks every end 3 s late: the answers are right for that sample,
+    // the sample is not accepted, and the mission is not solved.
+    let (mut outro, _, registro) = missao_6_5(&dir.path().join("outro"));
+    frames(&mut outro, &ctx, 3);
+    {
+        let m = outro.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().pausado = true;
+        let cron = m.cronometro.as_mut().unwrap();
+        for c in ciclos[..n].iter() {
+            cron.marcar(c.inicio);
+            cron.marcar(c.fim + 3.0);
+        }
+    }
+    responder_pela_amostra(&mut outro);
+    outro
+        .missao
+        .as_mut()
+        .unwrap()
+        .simular(registro, &NaHora, None);
+    frames(&mut outro, &ctx, 3);
+    {
+        let r = outro.missao.as_ref().unwrap().resultado.as_ref().unwrap();
+        let ra = r.amostra.as_ref().unwrap();
+        assert!(!ra.aceita && ra.vies.unwrap() > 2.9, "{ra:?}");
+        assert!(r.previsoes.iter().all(|p| p.certa));
+        assert!(!r.resolvida);
+    }
+    // The teacher cannot lead this mission in class.
+    outro.config.professor = true;
+    assert!(!outro.abrir_aula(i));
+}
+
 #[test]
 fn professor_cria_turma_e_corrige() {
     let dir = tempfile::tempdir().unwrap();

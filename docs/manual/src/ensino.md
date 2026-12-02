@@ -82,9 +82,40 @@ A conferência separa duas coisas. O erro de leitura vem do instante em que o al
 
 Quanto mais rápida a cena, maior o erro de cada leitura, porque o atraso do dedo vale mais tempo do modelo. Vale medir alguns ciclos em 1× e outros em 20× e comparar.
 
-O cronômetro é prática: a amostra não vale nota, não vai para o diário nem para o professor, e some ao fechar a missão. Ele não aparece em prova nem no modo aula. A observação é a mesma para todos os alunos da missão 6.4, que não tem variante.
+Na missão 6.4 o cronômetro é prática: a amostra não vale nota, não vai para o diário nem para o professor, e some ao fechar a missão. A observação é a mesma para todos os alunos da missão 6.4, que não tem variante.
 
-No arquivo da missão, o cronômetro é o campo `cronometro: (objeto: "aperto", duracao: 1800, minimo: 5, erro: 0.05)`. O objeto precisa ser um processador do modelo. A duração, o mínimo de leituras para conferir e o erro são opcionais. O editor de missões mantém o campo, mas ainda não tem tela para ele.
+"Copiar os tempos" copia os tempos dos ciclos, separados por ponto e vírgula, para colar numa planilha ou numa calculadora. Com o UTSim Estatística instalado, "Analisar no UTSim Estatística" grava a amostra num arquivo CSV (leitura, início, fim e tempo) na pasta do perfil e abre o app com ela.
+
+O cronômetro não aparece em prova nem no modo aula.
+
+#### A amostra que vale nota (missão 6.5)
+
+Na missão 6.5, "Cronometre você", não há tempos prontos. O aluno cronometra o posto, calcula com a própria amostra e responde a quatro perguntas: a média, o tempo normal, o tempo padrão e o número de ciclos a cronometrar. O tempo médio do posto muda de aluno para aluno, pela variante.
+
+A tela muda em três pontos:
+
+1. Antes de simular, a seção "Cronômetro" mostra só a tabela dos tempos. A média, o desvio padrão e os ciclos a cronometrar são as respostas da missão, e por isso o app não os mostra.
+2. "Simular" só abre com o mínimo de leituras da missão (dez na 6.5).
+3. Depois de simular, a tela mostra as contas e o tempo verdadeiro de cada ciclo, como em "Conferir com o modelo".
+
+A nota confere duas coisas. As respostas são conferidas com a amostra do próprio aluno. A amostra é conferida com o posto: ela é aceita quando tem o mínimo de leituras e a média fica a até 5 % do tempo verdadeiro (a média de todos os ciclos da observação). A missão fica resolvida com a amostra aceita e todas as respostas certas.
+
+O desempenho, que vale 70 dos 100 pontos, é o da amostra:
+
+| Amostra | Desempenho |
+|---|---|
+| aceita, com pelo menos os ciclos que os seus próprios tempos pedem | 100 % (três estrelas) |
+| aceita, com menos ciclos que isso | 85 % (duas estrelas) |
+| não aceita, com a média entre 5 % e 10 % do tempo verdadeiro | de 70 % a zero |
+| com menos leituras que o mínimo | zero |
+
+Quem marca os instantes certos e cronometra os ciclos que a fórmula pede tem a amostra aceita em cerca de 95 de cada 100 vezes, que é a confiança da fórmula. Nas outras, a amostra caiu em ciclos pouco típicos, e o caminho é cronometrar de novo.
+
+Depois da primeira rodada, as respostas ficam travadas, como as previsões das outras missões. Elas se abrem de novo quando a amostra muda (mais leituras, uma leitura apagada ou uma amostra nova), porque as respostas que o resultado mostrou valiam para a amostra antiga.
+
+A amostra vai na tentativa, assinada com ela. Na correção, o professor obtém a mesma nota a partir da amostra entregue, e a dica da célula da matriz mostra quantas leituras a amostra tem e a que distância a média ficou do tempo verdadeiro. A missão 6.5 fica fora do sorteio de uma prova e não abre no modo aula.
+
+No arquivo da missão, o cronômetro é o campo `cronometro: (objeto: "aperto", duracao: 1800, minimo: 5, erro: 0.05)`. O objeto precisa ser um processador do modelo. A duração, o mínimo de leituras e o erro são opcionais. Com `vale_nota: true`, a amostra vai na tentativa e conta na nota, e a missão pode ter perguntas sobre ela: `Amostra(id: "media", pergunta: "...", questao: Media, unidade: "s", tolerancia: Relativa(0.01))`, com `questao` igual a `Media`, `TempoNormal(ritmo: 0.95)`, `TempoPadrao(ritmo: 0.95, tolerancia: 0.12)` ou `Ciclos(erro: 0.05)`. Uma missão assim não tem métricas, alavancas nem peças. O editor de missões mantém esses campos e edita o texto, a unidade e a tolerância de cada pergunta, mas ainda não tem tela para o cronômetro.
 
 ### Modelagem (ato 7)
 
@@ -344,7 +375,7 @@ A seção "Prova" do painel monta uma prova a partir do pacote aberto (a campanh
 4. Na prova não há dicas, nota, estrelas nem caixa de areia. A tela mostra a janela, o tempo que resta e as rodadas usadas, e depois de cada rodada só os indicadores. Fora da janela, depois do tempo ou sem rodadas, o botão de simular fica bloqueado.
 5. Para corrigir, o professor escolhe a prova em "A correção usa" e clica em "Corrigir todas as entregas". O app reconstrói a prova pela semente e confere que o pacote de origem é o mesmo da montagem. Só contam as rodadas dentro da janela e as primeiras de cada missão, e o que passar disso aparece nos avisos.
 
-O pacote do aluno não leva a referência, as dicas nem as respostas fixas das previsões e da justificativa. As missões de entregar modelo (ato 7) ficam fora do sorteio, porque o gabarito delas é um modelo. Com a mesma semente e as mesmas regras, sai a mesma prova.
+O pacote do aluno não leva a referência, as dicas nem as respostas fixas das previsões e da justificativa. As missões de entregar modelo (ato 7) ficam fora do sorteio, porque o gabarito delas é um modelo. A missão 6.5 também fica fora, porque o cronômetro não existe em prova. Com a mesma semente e as mesmas regras, sai a mesma prova.
 
 ### Limites
 

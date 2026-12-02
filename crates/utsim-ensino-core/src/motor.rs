@@ -30,6 +30,9 @@ pub struct Simulacao {
     pub referencia: Cenario,
     /// The mission's model, which the simulation data sets run on.
     pub modelo: Model,
+    /// The true cycles of the observation of the student, in a mission that grades the
+    /// sample timed with the stopwatch (empty in the others).
+    pub ciclos: Vec<crate::cronometro::Ciclo>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -124,14 +127,27 @@ pub fn simular(
     ];
     let mut v = rodar(m, aluno, &lista, progresso)?;
     let referencia = v.pop().expect("3");
-    let aluno = v.pop().expect("2");
+    let aluno_cenario = v.pop().expect("2");
     let base = v.pop().expect("1");
     Ok(Simulacao {
         base,
-        aluno,
+        aluno: aluno_cenario,
         referencia,
         modelo: m.modelo.clone(),
+        ciclos: ciclos_avaliados(m, aluno)?,
     })
+}
+
+/// The true cycles of the observation of `aluno`, in a mission that grades the sample of
+/// the stopwatch (empty in the others, which do not need them for the grade).
+pub fn ciclos_avaliados(
+    m: &MissaoCarregada,
+    aluno: &str,
+) -> Result<Vec<crate::cronometro::Ciclo>, ErroMotor> {
+    match m.missao.cronometro_avaliado() {
+        Some(c) => Ok(crate::cronometro::ciclos(&observacao(m, aluno)?, &c.objeto)),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// One replication of the attempt with its trace, for the 2D view.

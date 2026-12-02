@@ -46,7 +46,8 @@ pub const MAX_PALPITES: usize = 12;
 /// Whether the mission can be led in class: a modelling mission asks for a model file of
 /// each student, not for a decision of the class.
 pub fn serve(mc: &MissaoCarregada) -> bool {
-    mc.missao.modelagem.is_none()
+    // Nor one that grades the sample each student times with the stopwatch.
+    mc.missao.modelagem.is_none() && mc.missao.cronometro_avaliado().is_none()
 }
 
 /// The steps the mission has in class: no prediction step without predictions, no
@@ -99,6 +100,7 @@ pub fn perguntas(missao: &Missao) -> Vec<Pergunta> {
                 ),
                 Previsao::Valor { unidade, .. }
                 | Previsao::Calculo { unidade, .. }
+                | Previsao::Amostra { unidade, .. }
                 | Previsao::Dados { unidade, .. } => (Vec::new(), unidade.clone()),
             };
             Pergunta {

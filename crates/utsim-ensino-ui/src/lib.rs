@@ -354,6 +354,8 @@ impl App {
                 .find(|r| &r.missao == id && r.pacote == p.pacote.id)
             {
                 let anterior = r.tentativa;
+                // The sample of the stopwatch of that attempt, where it is graded.
+                estado.tentativa.amostra = anterior.amostra.clone();
                 estado.tentativa.decisoes = p.missoes[i].missao.completar(&anterior.decisoes);
                 estado.tentativa.previsoes = anterior.previsoes;
                 estado.tentativa.confianca = anterior.confianca;

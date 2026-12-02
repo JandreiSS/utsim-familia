@@ -440,5 +440,6 @@ pub fn corrigir_modelagem(
         dicas_automaticas: Vec::new(),
         dicas_objetos: Vec::new(),
         criterios,
+        amostra: None,
     })
 }

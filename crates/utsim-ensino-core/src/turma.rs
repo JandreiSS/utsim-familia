@@ -187,6 +187,11 @@ pub struct Celula {
     pub confianca: Option<u8>,
     #[serde(default)]
     pub previsao_certa: Option<bool>,
+    /// The sample of the stopwatch in the attempt that counts, in a mission that grades
+    /// it: its readings and how far its mean is from the true time (a fraction, with its
+    /// sign; `None` without readings).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amostra: Option<(usize, Option<f64>)>,
 }
 
 impl Celula {
@@ -227,6 +232,7 @@ impl Celula {
             confianca: primeiro.0.confianca,
             previsao_certa: (!primeiro.1.previsoes.is_empty())
                 .then(|| primeiro.1.previsoes.iter().all(|p| p.certa)),
+            amostra: conta.1.amostra.as_ref().map(|a| (a.n, a.erro_da_media)),
         })
     }
 }

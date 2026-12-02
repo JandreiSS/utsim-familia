@@ -667,10 +667,36 @@ recebê-lo pronto.
 - **Missão.** A 6.4 ganhou o cronômetro como prática, sem nota: nenhuma mudança no diário, no
   progresso ou na nota. O golden da campanha é o mesmo.
 - **Onde não entra.** Prova e modo aula.
-- **Fica para o degrau 2:** uma missão nova no ato 6 em que a amostra do aluno vai assinada na
-  tentativa, as perguntas são sobre ela, a nota confere a amostra contra o modelo e o botão de
-  análise leva a amostra ao UTSim Estatística. Depois, os elementos do ciclo e a tela do
-  cronômetro no editor de missões.
+- **Degrau 2:** feito (5.3.10).
+
+### 5.3.10 A amostra do cronômetro vale nota (ED8, degrau 2, feito)
+
+Segundo degrau da ED8 (2026-12-01): a missão 6.5, "Cronometre você", em que o aluno colhe o
+dado e a nota depende dele.
+
+- **Formato** (campos novos, opcionais). `vale_nota` no `cronometro` da missão. `amostra` na
+  tentativa (`Tentativa.amostra`, fora do arquivo quando vazia: a assinatura das tentativas
+  antigas é a mesma). `Previsao::Amostra`, uma pergunta cuja resposta certa sai da amostra do
+  aluno (`QuestaoAmostra::{Media, TempoNormal, TempoPadrao, Ciclos}`).
+- **Nota** (`cronometro::avaliar`, `ResultadoAmostra` em `Resultado.amostra`). A amostra é aceita
+  com o mínimo de leituras e a média a até `erro` do tempo verdadeiro (a média de todos os
+  ciclos da observação do aluno). O desempenho da missão é o da amostra: 1 quando aceita e com
+  os ciclos que ela mesma pede, 0,85 quando aceita e curta, de 0,7 a 0 quando a média está
+  entre uma e duas vezes o erro, 0 abaixo do mínimo. A missão fica resolvida com a amostra
+  aceita e todas as respostas certas. `Simulacao.ciclos` leva os ciclos verdadeiros
+  (`motor::ciclos_avaliados`), e a correção do professor os recalcula para o registro do aluno.
+- **Conferidor.** `conferir` exige que a observação tenha pelo menos três vezes o mínimo de
+  ciclos, que o posto descanse entre dois ciclos e que quem marca todos os ciclos tenha a
+  amostra aceita.
+- **Tela.** Antes da rodada, só a tabela (as contas são as respostas). A rodada leva a amostra
+  na tentativa. Depois dela, as contas e os tempos verdadeiros daquela amostra. As perguntas
+  travam na primeira rodada e se abrem de novo com uma amostra diferente. A amostra da última
+  tentativa volta ao reabrir a missão. "Copiar os tempos" e, com o app instalado, "Analisar no
+  UTSim Estatística" (`analise::analisar_amostra`).
+- **Professor.** A célula da matriz ganhou `amostra` (leituras e desvio da média).
+- **Onde não entra.** Fora do sorteio de prova (`prova::sortear`) e do modo aula (`aula::serve`).
+- **Fica para depois:** os elementos do ciclo (cronometrar cada parte do ciclo), a tela do
+  cronômetro no editor de missões e o cronômetro no modo aula.
 
 Ficam para decisão própria: as paradas com pergunta durante a animação (ED9), o antes e depois
 em 3D (ED10), a montagem da linha por encaixe (ED11) e operar um turno ao vivo (ED12).

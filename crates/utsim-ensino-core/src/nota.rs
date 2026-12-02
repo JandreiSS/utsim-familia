@@ -43,6 +43,9 @@ pub struct Tentativa {
     /// a wrong prediction held with certainty is where a misconception lives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confianca: Option<u8>,
+    /// The sample the student timed with the stopwatch, in a mission that grades it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amostra: Option<crate::cronometro::Amostra>,
 }
 
 /// What the student bets the main measure does in the next run.
@@ -292,6 +295,9 @@ pub struct Resultado {
     /// did not.
     #[serde(default)]
     pub criterios: Vec<crate::modelagem::ResultadoCriterio>,
+    /// The sample of the stopwatch against the model, in a mission that grades it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amostra: Option<crate::cronometro::ResultadoAmostra>,
 }
 
 /// What to look at first in an unsolved attempt.
@@ -460,10 +466,17 @@ pub fn corrigir(
     }
     let previsoes = corrigir_previsoes(missao, &sim.base, Some(&sim.modelo), tentativa)?;
     let certas_prev = previsoes.iter().filter(|p| p.certa).count();
+    // A mission that grades the sample of the stopwatch: the sample against the model is
+    // its performance, and it is solved with the sample accepted and every answer right.
+    let amostra = missao
+        .cronometro_avaliado()
+        .map(|c| crate::cronometro::avaliar(c, tentativa.amostra.as_ref(), &sim.ciclos));
     // A mission of questions only (no measure): the performance is the share of right
     // answers, and it is solved when every answer is right.
-    let so_perguntas = missao.metricas.is_empty();
-    let desempenho = if so_perguntas {
+    let so_perguntas = missao.metricas.is_empty() && amostra.is_none();
+    let desempenho = if let Some(a) = &amostra {
+        a.desempenho
+    } else if so_perguntas {
         certas_prev as f64 / missao.previsao.len().max(1) as f64
     } else if soma_pesos > 0.0 {
         soma / soma_pesos
@@ -524,7 +537,10 @@ pub fn corrigir(
         ((bruta - desconto_dicas - desconto_rodadas).clamp(0.0, 100.0) * 10.0).round() / 10.0;
     let resolvida = portao.is_none()
         && metricas.iter().all(|m| m.situacao.ok())
-        && (!so_perguntas || certas_prev == missao.previsao.len());
+        && (!so_perguntas || certas_prev == missao.previsao.len())
+        && amostra
+            .as_ref()
+            .is_none_or(|a| a.aceita && certas_prev == missao.previsao.len());
     let estrelas = if !resolvida {
         0
     } else if desempenho >= 0.95 {
@@ -558,6 +574,7 @@ pub fn corrigir(
         dicas_automaticas,
         dicas_objetos,
         criterios: Vec::new(),
+        amostra,
     })
 }
 
@@ -644,6 +661,34 @@ pub fn corrigir_previsoes(
                     faixa,
                 });
             }
+            Previsao::Amostra {
+                id,
+                questao,
+                unidade,
+                tolerancia,
+                ..
+            } => {
+                // Without a sample (or with one too small for the question) there is no
+                // right answer yet.
+                let v = tentativa.amostra.as_ref().and_then(|a| questao.valor(a));
+                let faixa = v.map_or(0.0, |v| tolerancia.faixa(v));
+                let certa = match (v, resposta) {
+                    (Some(v), Some(RespostaPrevisao::Valor(x))) => (x - v).abs() <= faixa + 1e-12,
+                    _ => false,
+                };
+                let txt = v.map_or_else(|| "?".to_string(), |v| fmt_num(v, 2));
+                out.push(ResultadoPrevisao {
+                    id: id.clone(),
+                    certa,
+                    esperado: if unidade.is_empty() || v.is_none() {
+                        txt
+                    } else {
+                        format!("{txt} {unidade}")
+                    },
+                    esperado_numero: v.unwrap_or(f64::NAN),
+                    faixa,
+                });
+            }
             Previsao::Valor { .. } | Previsao::Calculo { .. } => {
                 let (id, unidade, tolerancia) = match p {
                     Previsao::Valor {
@@ -658,7 +703,9 @@ pub fn corrigir_previsoes(
                         tolerancia,
                         ..
                     } => (id, unidade, tolerancia),
-                    Previsao::Escolha { .. } | Previsao::Dados { .. } => {
+                    Previsao::Escolha { .. }
+                    | Previsao::Dados { .. }
+                    | Previsao::Amostra { .. } => {
                         unreachable!("matched above")
                     }
                 };
@@ -667,7 +714,9 @@ pub fn corrigir_previsoes(
                         Intervalo::de(&avaliar(missao, valor, base)?).media
                     }
                     Previsao::Calculo { calculo, .. } => calculo.valor(),
-                    Previsao::Escolha { .. } | Previsao::Dados { .. } => {
+                    Previsao::Escolha { .. }
+                    | Previsao::Dados { .. }
+                    | Previsao::Amostra { .. } => {
                         unreachable!("matched above")
                     }
                 };

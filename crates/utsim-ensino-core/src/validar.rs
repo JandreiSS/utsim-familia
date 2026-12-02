@@ -53,6 +53,27 @@ pub fn validar_missao(missao: &Missao, modelo: &Model) -> Result<(), Vec<String>
         if c.duracao.is_some_and(|d| d.is_nan() || d <= 0.0) {
             erros.push("cronometro: a duração da observação precisa ser maior que zero".into());
         }
+        if c.vale_nota && !missao.metricas.is_empty() {
+            erros.push(
+                "cronometro: uma missão que dá nota à amostra não tem métricas (o desempenho é a amostra)"
+                    .into(),
+            );
+        }
+        if c.vale_nota && (!missao.alavancas.is_empty() || missao.tem_pecas()) {
+            erros.push(
+                "cronometro: uma missão que dá nota à amostra não tem alavancas nem peças (a observação é a do estado inicial)"
+                    .into(),
+            );
+        }
+    }
+    for p in &missao.previsao {
+        if let Previsao::Amostra { id, .. } = p
+            && missao.cronometro_avaliado().is_none()
+        {
+            erros.push(format!(
+                "previsão '{id}': uma pergunta sobre a amostra pede um cronometro com vale_nota"
+            ));
+        }
     }
     if missao.dicas.len() > 3 {
         erros.push("no máximo três níveis de dica".into());
@@ -221,6 +242,8 @@ pub fn validar_missao(missao: &Missao, modelo: &Model) -> Result<(), Vec<String>
                     erros.push(format!("previsão '{id}': o cálculo não dá um número"));
                 }
             }
+            // Checked with the stopwatch of the mission, above.
+            Previsao::Amostra { .. } => {}
             Previsao::Dados {
                 id,
                 conjunto,

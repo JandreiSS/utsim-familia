@@ -59,6 +59,7 @@ Pacote(
             "ato6/trabalho_externo.ron",
             "ato6/celula.ron",
             "ato6/cronometragem.ron",
+            "ato6/cronoanalise.ron",
         ]),
         (numero: 7, titulo: "Problemas integrados", missoes: [
             "ato7/linha_retrabalho.ron",

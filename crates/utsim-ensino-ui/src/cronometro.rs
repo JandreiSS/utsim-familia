@@ -9,6 +9,11 @@
 //! the background when the mission opens; it is the replay of the scene of the mission,
 //! with the usual controls. The sample and the cycles are `utsim_ensino_core::cronometro`.
 //!
+//! In a mission that grades the sample (`vale_nota`), the sample goes in the attempt of
+//! each graded run. Its numbers are the answers of the mission, so the screen shows only
+//! the table until the run; after it, the numbers and the true times of that sample. A
+//! different sample opens the questions again.
+//!
 //! Not in an exam and not in class mode.
 
 use egui::{Align2, Color32, FontId, Key, RichText, Sense, Stroke, TextStyle, Ui, pos2, vec2};
@@ -58,6 +63,10 @@ pub struct EstadoCronometro {
     pub erro: Option<String>,
     /// The observation is the replay of the scene.
     pub pronto: bool,
+    /// The sample of the last graded run, in a mission that grades it.
+    pub avaliada: Option<Amostra>,
+    /// What happened copying the sample or taking it to another app.
+    pub aviso: Option<String>,
 }
 
 impl EstadoCronometro {
@@ -93,6 +102,13 @@ impl EstadoCronometro {
         self.amostra.leituras.clear();
         self.aberta = None;
         self.conferida = false;
+        self.aviso = None;
+    }
+
+    /// Whether the sample on the screen is the one of the last graded run (its numbers
+    /// and its true times are no secret any more).
+    pub fn ja_avaliada(&self) -> bool {
+        self.avaliada.as_ref() == Some(&self.amostra)
     }
 
     /// The sample against the true cycles.
@@ -127,7 +143,11 @@ pub fn quadro(
     if m.cronometro.is_none() {
         let pacote = m.pacote.clone();
         let (i, aluno) = (m.indice, aluno.to_string());
+        // The sample of the last attempt of the journal comes back with the mission.
+        let guardada = m.tentativa.amostra.clone();
         m.cronometro = Some(EstadoCronometro {
+            amostra: guardada.clone().unwrap_or_default(),
+            avaliada: guardada,
             trabalho: Some(Trabalho::iniciar(executor, Some(ctx.clone()), move |_| {
                 let mc = &pacote.missoes[i];
                 let rep = observacao(mc, &aluno).map_err(|e| e.to_string())?;
@@ -182,6 +202,7 @@ fn corpo(ui: &Ui) -> f32 {
 /// The button of the stopwatch and its display, under the scene of the mission: the
 /// student marks without taking the eyes off the station.
 pub fn controle_na_cena(ui: &mut Ui, m: &mut EstadoMissao) {
+    let minimo = m.missao().missao.cronometro_avaliado().map(|c| c.minimo);
     let EstadoMissao {
         cronometro,
         animacao,
@@ -190,13 +211,13 @@ pub fn controle_na_cena(ui: &mut Ui, m: &mut EstadoMissao) {
     if let (Some(c), Some(a)) = (cronometro.as_mut(), animacao.as_ref())
         && c.pronto
     {
-        controle(ui, c, a);
+        controle(ui, c, a, minimo);
     }
 }
 
 /// The button (the space bar does the same), the time of the cycle being timed and how
-/// many readings there are.
-fn controle(ui: &mut Ui, c: &mut EstadoCronometro, a: &Animacao) {
+/// many readings there are (with the `minimo` of a mission that grades the sample).
+fn controle(ui: &mut Ui, c: &mut EstadoCronometro, a: &Animacao, minimo: Option<usize>) {
     let t = a.t;
     let acabou = a.t >= a.replay.stop_time;
     // A cycle being timed ends with the observation, or when the student goes back in it.
@@ -256,13 +277,12 @@ fn controle(ui: &mut Ui, c: &mut EstadoCronometro, a: &Animacao) {
         if c.aberta.is_some() && ui.button(texto::cron_descartar()).clicked() {
             c.descartar();
         }
-        ui.label(
-            RichText::new(texto::f_literal(
-                texto::cron_leituras(),
-                &[&c.amostra.n().to_string()],
-            ))
-            .weak(),
-        );
+        let n = c.amostra.n().to_string();
+        let leituras = match minimo {
+            Some(k) => texto::f_literal(texto::cron_leituras_de(), &[&n, &k.to_string()]),
+            None => texto::f_literal(texto::cron_leituras(), &[&n]),
+        };
+        ui.label(RichText::new(leituras).weak());
     });
     if acabou {
         ui.colored_label(AMARELO, texto::cron_acabou());
@@ -270,8 +290,15 @@ fn controle(ui: &mut Ui, c: &mut EstadoCronometro, a: &Animacao) {
 }
 
 /// The table of readings and the sample against the model, with the button of the
-/// stopwatch when it is not under the scene (`com_controle`).
-pub fn painel(ui: &mut Ui, m: &mut EstadoMissao, missao: &Missao, com_controle: bool) {
+/// stopwatch when it is not under the scene (`com_controle`). `analise` is the folder
+/// where the sample is written for UTSim Estatística, when that app is installed.
+pub fn painel(
+    ui: &mut Ui,
+    m: &mut EstadoMissao,
+    missao: &Missao,
+    com_controle: bool,
+    analise: Option<&std::path::Path>,
+) {
     let Some(cfg) = &missao.cronometro else {
         return;
     };
@@ -300,7 +327,7 @@ pub fn painel(ui: &mut Ui, m: &mut EstadoMissao, missao: &Missao, com_controle: 
     };
     ui.label(RichText::new(texto::f_literal(texto::cron_como(), &[&cfg.objeto])).weak());
     if com_controle {
-        controle(ui, c, a);
+        controle(ui, c, a, cfg.vale_nota.then_some(cfg.minimo));
     }
 
     let n = c.amostra.n();
@@ -308,47 +335,89 @@ pub fn painel(ui: &mut Ui, m: &mut EstadoMissao, missao: &Missao, com_controle: 
         ui.label(RichText::new(texto::cron_sem_leituras()).weak());
         return;
     }
-    let conf = c.conferida.then(|| c.conferencia());
+    // Where the sample is graded, its numbers are the answers of the mission: they show,
+    // with the true times, only for the sample of the last graded run.
+    let avaliada = c.ja_avaliada();
+    let com_numeros = !cfg.vale_nota || avaliada;
+    let conferida = if cfg.vale_nota { avaliada } else { c.conferida };
+    let conf = conferida.then(|| c.conferencia());
     tabela(ui, &c.amostra, conf.as_ref(), &unidade);
 
-    // What the sample says by itself.
-    let media = c.amostra.media().unwrap_or(0.0);
-    match c.amostra.desvio() {
-        Some(s) => ui.label(texto::f_literal(
-            texto::cron_resumo(),
-            &[&n.to_string(), &num(media, 2), &num(s, 2)],
-        )),
-        None => ui.label(texto::f_literal(
-            texto::cron_resumo_uma(),
-            &[&n.to_string(), &num(media, 2)],
-        )),
-    };
-    let pct = fmt_num(100.0 * cfg.erro, 0);
-    if let Some(precisa) = c.amostra.ciclos_necessarios(cfg.erro) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(texto::f_literal(
-                texto::cron_necessarios(),
-                &[&pct, &precisa.to_string()],
-            ));
-            let faltam = precisa.saturating_sub(n as u64);
-            if faltam == 0 {
-                ui.colored_label(VERDE, texto::cron_suficiente());
-            } else {
-                ui.colored_label(
-                    AMARELO,
-                    texto::f_literal(texto::cron_faltam(), &[&faltam.to_string()]),
-                );
-            }
-        });
+    if com_numeros {
+        // What the sample says by itself.
+        let media = c.amostra.media().unwrap_or(0.0);
+        match c.amostra.desvio() {
+            Some(s) => ui.label(texto::f_literal(
+                texto::cron_resumo(),
+                &[&n.to_string(), &num(media, 2), &num(s, 2)],
+            )),
+            None => ui.label(texto::f_literal(
+                texto::cron_resumo_uma(),
+                &[&n.to_string(), &num(media, 2)],
+            )),
+        };
+        let pct = fmt_num(100.0 * cfg.erro, 0);
+        if let Some(precisa) = c.amostra.ciclos_necessarios(cfg.erro) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(texto::f_literal(
+                    texto::cron_necessarios(),
+                    &[&pct, &precisa.to_string()],
+                ));
+                let faltam = precisa.saturating_sub(n as u64);
+                if faltam == 0 {
+                    ui.colored_label(VERDE, texto::cron_suficiente());
+                } else {
+                    ui.colored_label(
+                        AMARELO,
+                        texto::f_literal(texto::cron_faltam(), &[&faltam.to_string()]),
+                    );
+                }
+            });
+        }
+    } else {
+        ui.label(RichText::new(texto::cron_calcule()).weak());
     }
     ui.horizontal_wrapped(|ui| {
         if ui.button(texto::cron_apagar_ultima()).clicked() {
             c.apagar_ultima();
+            c.aviso = None;
         }
         if ui.button(texto::cron_limpar()).clicked() {
             c.limpar();
         }
-        if !c.conferida
+        // The times, for a spreadsheet or a calculator.
+        if ui
+            .button(texto::cron_copiar())
+            .on_hover_text(texto::cron_copiar_dica())
+            .clicked()
+        {
+            let tempos: Vec<String> = c.amostra.tempos().iter().map(|x| fmt_num(*x, 2)).collect();
+            ui.ctx().copy_text(tempos.join("; "));
+            c.aviso = Some(texto::f_literal(
+                texto::cron_copiados(),
+                &[&tempos.len().to_string()],
+            ));
+        }
+        if let Some(dir) = analise
+            && ui
+                .button(texto::missao_analisar_estatistica())
+                .on_hover_text(texto::cron_analisar_dica())
+                .clicked()
+        {
+            c.aviso = Some(
+                match utsim_ensino_store::analise::analisar_amostra(
+                    "estatistica",
+                    dir,
+                    &missao.id,
+                    &c.amostra.csv(),
+                ) {
+                    Ok(arquivo) => texto::f(texto::cron_gravada(), &[&arquivo.display()]),
+                    Err(e) => texto::f(texto::missao_erro_gravar(), &[&e]),
+                },
+            );
+        }
+        if !cfg.vale_nota
+            && !c.conferida
             && ui
                 .add_enabled(
                     n >= cfg.minimo,
@@ -367,6 +436,9 @@ pub fn painel(ui: &mut Ui, m: &mut EstadoMissao, missao: &Missao, com_controle: 
             c.conferida = true;
         }
     });
+    if let Some(aviso) = &c.aviso {
+        ui.label(RichText::new(aviso).weak());
+    }
     let Some(conf) = conf else {
         return;
     };
@@ -374,6 +446,91 @@ pub fn painel(ui: &mut Ui, m: &mut EstadoMissao, missao: &Missao, com_controle: 
         return;
     }
     conferencia(ui, &c.amostra, &conf, &c.ciclos, cfg.erro, &unidade);
+}
+
+/// The sample in the result of a graded run: accepted or not and why, the mean against
+/// the true time of the station, and the reading error.
+pub fn resultado(
+    ui: &mut Ui,
+    a: &utsim_ensino_core::cronometro::ResultadoAmostra,
+    unidade: &str,
+    resolvida: bool,
+) {
+    let num = |x: f64| format!("{} {unidade}", fmt_num(x, 2)).trim().to_string();
+    let pct = |x: f64| fmt_num(100.0 * x.abs(), 1);
+    let alvo = fmt_num(100.0 * a.alvo, 0);
+    ui.label(RichText::new(texto::cron_res_titulo()).strong());
+    match a.erro_da_media {
+        _ if a.n < a.minimo => {
+            ui.colored_label(
+                VERMELHO,
+                texto::f_literal(
+                    texto::cron_res_poucas(),
+                    &[&a.n.to_string(), &a.minimo.to_string()],
+                ),
+            );
+        }
+        Some(e) if a.aceita => {
+            ui.colored_label(
+                VERDE,
+                texto::f_literal(
+                    texto::cron_res_aceita(),
+                    &[&a.n.to_string(), &pct(e), &alvo],
+                ),
+            );
+        }
+        Some(e) => {
+            ui.colored_label(
+                VERMELHO,
+                texto::f_literal(texto::cron_res_fora(), &[&pct(e), &alvo]),
+            );
+        }
+        None => {}
+    }
+    if let (Some(media), Some(verdadeira)) = (a.media, a.media_verdadeira)
+        && a.n >= a.minimo
+    {
+        ui.label(texto::f_literal(
+            texto::cron_res_verdadeiro(),
+            &[&num(media), &num(verdadeira)],
+        ));
+    }
+    if a.aceita
+        && let Some(k) = a.necessarios.filter(|k| *k > a.n as u64)
+    {
+        ui.colored_label(
+            AMARELO,
+            texto::f_literal(texto::cron_res_curta(), &[&a.n.to_string(), &k.to_string()]),
+        );
+    }
+    if let (Some(erro), Some(vies), Some(verdadeira)) =
+        (a.erro_de_leitura, a.vies, a.media_verdadeira)
+    {
+        ui.label(texto::f_literal(texto::cron_erro_leitura(), &[&num(erro)]));
+        if vies.abs() > 0.01 * verdadeira.abs() {
+            let modelo = if vies > 0.0 {
+                texto::cron_le_longo()
+            } else {
+                texto::cron_le_curto()
+            };
+            ui.label(texto::f_literal(modelo, &[&num(vies.abs())]));
+        }
+    }
+    if a.sem_ciclo > 0 {
+        ui.colored_label(
+            AMARELO,
+            texto::f_literal(texto::cron_sem_ciclo(), &[&a.sem_ciclo.to_string()]),
+        );
+    }
+    if a.repetidas > 0 {
+        ui.colored_label(
+            AMARELO,
+            texto::f_literal(texto::cron_repetidas(), &[&a.repetidas.to_string()]),
+        );
+    }
+    if !resolvida {
+        ui.label(RichText::new(texto::cron_res_de_novo()).weak());
+    }
 }
 
 /// The readings, the newest at the foot (the older ones scroll under the header); once

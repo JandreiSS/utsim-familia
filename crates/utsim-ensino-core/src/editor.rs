@@ -412,6 +412,11 @@ impl Edicao {
                         e.push(format!("previsão {n}: tolerância negativa"));
                     }
                 }
+                Previsao::Amostra { tolerancia, .. } => {
+                    if tolerancia_ruim(tolerancia) {
+                        e.push(format!("previsão {n}: tolerância negativa"));
+                    }
+                }
                 Previsao::Dados { .. } => {}
             }
         }

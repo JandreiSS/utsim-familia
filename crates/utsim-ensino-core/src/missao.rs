@@ -206,6 +206,16 @@ pub enum Previsao {
         unidade: String,
         tolerancia: Tolerancia,
     },
+    /// A question about the sample the student timed with the stopwatch of the mission;
+    /// the right answer is computed from that sample.
+    Amostra {
+        id: String,
+        pergunta: String,
+        questao: crate::cronometro::QuestaoAmostra,
+        #[serde(default)]
+        unidade: String,
+        tolerancia: Tolerancia,
+    },
 }
 
 impl Previsao {
@@ -214,6 +224,7 @@ impl Previsao {
             Previsao::Escolha { id, .. }
             | Previsao::Valor { id, .. }
             | Previsao::Calculo { id, .. }
+            | Previsao::Amostra { id, .. }
             | Previsao::Dados { id, .. } => id,
         }
     }
@@ -222,6 +233,7 @@ impl Previsao {
             Previsao::Escolha { pergunta, .. }
             | Previsao::Valor { pergunta, .. }
             | Previsao::Calculo { pergunta, .. }
+            | Previsao::Amostra { pergunta, .. }
             | Previsao::Dados { pergunta, .. } => pergunta,
         }
     }
@@ -606,6 +618,11 @@ pub struct Animacao {
 }
 
 impl Missao {
+    /// The stopwatch of the mission, when the sample it times is graded.
+    pub fn cronometro_avaliado(&self) -> Option<&crate::cronometro::Cronometro> {
+        self.cronometro.as_ref().filter(|c| c.vale_nota)
+    }
+
     /// Whether the mission has the live sample (one day of factory as the levers move):
     /// what it says in `previa` or, when it says nothing, yes, unless it counts the runs
     /// (there the lesson is to plan the experiment) or has nothing to move over a model

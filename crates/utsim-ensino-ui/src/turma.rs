@@ -817,6 +817,17 @@ pub fn tela_professor(app: &mut App, ui: &mut Ui) {
                                         &[&nivel],
                                     ));
                                 }
+                                if let Some((n, erro)) = x.amostra {
+                                    let pct = erro.map_or_else(
+                                        || "?".to_string(),
+                                        |e| fmt_num(100.0 * e.abs(), 1),
+                                    );
+                                    dica.push('\n');
+                                    dica.push_str(&texto::f_literal(
+                                        texto::cron_celula(),
+                                        &[&n.to_string(), &pct],
+                                    ));
+                                }
                                 dica
                             }),
                         None => ui.label("-"),

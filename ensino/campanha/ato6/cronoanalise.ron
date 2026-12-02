@@ -1,0 +1,71 @@
+Missao(
+    id: "ato6/cronoanalise",
+    titulo: "Cronometre você",
+    conceitos: ["tempo_padrao", "cronometragem"],
+    modelo: "../modelos/posto_novo.ron",
+    texto: "cronoanalise.md",
+    // O tempo médio do aperto muda de aluno para aluno: cada um cronometra o seu posto.
+    variante: [
+        (chave: "aperto.process", de: 20.0, ate: 24.0, modelo: "Normal(mean: {}, sd: 2.4)", casas: 1),
+    ],
+    previsao: [
+        Amostra(
+            id: "media",
+            pergunta: "Qual é a média dos ciclos que você cronometrou, em segundos?",
+            questao: Media,
+            unidade: "s",
+            tolerancia: Relativa(0.01),
+        ),
+        Amostra(
+            id: "normal",
+            pergunta: "Qual é o tempo normal do aperto, em segundos, com o ritmo de 95 % (média × 0,95)?",
+            questao: TempoNormal(ritmo: 0.95),
+            unidade: "s",
+            tolerancia: Relativa(0.01),
+        ),
+        Amostra(
+            id: "padrao",
+            pergunta: "Qual é o tempo padrão, em segundos, com 12 % de tolerâncias (tempo normal × 1,12)?",
+            questao: TempoPadrao(ritmo: 0.95, tolerancia: 0.12),
+            unidade: "s",
+            tolerancia: Relativa(0.01),
+        ),
+        Amostra(
+            id: "ciclos",
+            pergunta: "Pela sua amostra, quantos ciclos é preciso cronometrar para um erro de 5 % com 95 % de confiança (n = (1,96 × s / (0,05 × média))², arredondado para cima)?",
+            questao: Ciclos(erro: 0.05),
+            unidade: "ciclos",
+            tolerancia: Absoluta(1.0),
+        ),
+    ],
+    justificativa: [
+        (pergunta: "O que quer dizer uma amostra com menos ciclos que o número calculado?",
+         opcoes: ["Que a média pode estar a mais de 5 % do tempo verdadeiro, e é preciso cronometrar mais ciclos", "Que o cronômetro está com defeito", "Que o ritmo da operadora foi mal avaliado"],
+         certa: 0),
+        (pergunta: "O que muda ao cronometrar com a cena mais rápida?",
+         opcoes: ["O erro de cada leitura aumenta, porque o mesmo atraso do dedo vale mais tempo do posto", "O número de ciclos a cronometrar diminui", "Nada, porque o tempo do posto é o mesmo"],
+         certa: 0),
+    ],
+    dicas: [
+        "A média da amostra só vale se a amostra for grande o bastante. O que os seus próprios tempos dizem sobre o tamanho dela?",
+        "Calcule o desvio padrão da amostra (com n − 1) e use a fórmula dos ciclos. Se o resultado for maior que o número de leituras, cronometre mais.",
+        "Média dos tempos, depois × 0,95 para o tempo normal, depois × 1,12 para o tempo padrão. Leituras feitas com a cena em 1× ou 5× erram menos que em 20×.",
+    ],
+    animacao: (duracao: 600, unidade: "s"),
+    // A amostra do aluno vale nota: vai na tentativa e é conferida com o posto.
+    cronometro: (objeto: "aperto", duracao: 2400, minimo: 10, erro: 0.05, vale_nota: true),
+    cena: (
+        imagem: "cronometragem.cena.png",
+        escala: 0.8,
+        pecas: [
+            (no: "chegada", elemento: "caixa", dx: -0.35),
+            (no: "chegada", elemento: "caixa", dx: 0.35),
+            (no: "fila", elemento: "caixa", dx: -0.35),
+            (no: "fila", elemento: "caixa", dx: 0.35),
+            (no: "saida", elemento: "caixa"),
+        ],
+        cartoes: [
+            (no: "aperto", tipo: Texto("Posto de aperto com a parafusadeira nova")),
+        ],
+    ),
+)

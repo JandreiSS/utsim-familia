@@ -2281,11 +2281,13 @@ fn secao_previsoes(
                     Previsao::Valor { .. } => texto::ed_pv_valor(),
                     Previsao::Calculo { .. } => texto::ed_pv_calculo(),
                     Previsao::Dados { .. } => texto::ed_pv_dados(),
+                    Previsao::Amostra { .. } => texto::ed_pv_amostra(),
                 };
                 cabecalho(ui, tipo);
                 let (Previsao::Escolha { id, .. }
                 | Previsao::Valor { id, .. }
                 | Previsao::Calculo { id, .. }
+                | Previsao::Amostra { id, .. }
                 | Previsao::Dados { id, .. }) = p;
                 ui.label(texto::ed_id());
                 ui.add(egui::TextEdit::singleline(id).desired_width(80.0));
@@ -2354,6 +2356,21 @@ fn secao_previsoes(
                 } => {
                     pergunta_campo(ui, pergunta);
                     campo_calculo(ui, i, calculo, tempos);
+                    ui.horizontal(|ui| {
+                        ui.label(texto::ed_unidade());
+                        ui.add(egui::TextEdit::singleline(unidade).desired_width(70.0));
+                        ui.label(texto::ed_tolerancia());
+                        campo_tolerancia(ui, &format!("ed_pv_tol_{i}"), tolerancia);
+                    });
+                }
+                // What it asks of the sample is edited in the file of the mission.
+                Previsao::Amostra {
+                    pergunta,
+                    unidade,
+                    tolerancia,
+                    ..
+                } => {
+                    pergunta_campo(ui, pergunta);
                     ui.horizontal(|ui| {
                         ui.label(texto::ed_unidade());
                         ui.add(egui::TextEdit::singleline(unidade).desired_width(70.0));

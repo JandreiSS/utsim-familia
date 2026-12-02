@@ -129,6 +129,9 @@ pub fn sortear(p: &PacoteCarregado, regras: &[Regra], semente: u64) -> Result<Ve
             .missoes
             .iter()
             .filter(|m| m.missao.modelagem.is_none())
+            // Nor those that grade a sample timed on the scene: the stopwatch is not in
+            // an exam.
+            .filter(|m| m.missao.cronometro_avaliado().is_none())
             .filter(|m| r.ato.is_none_or(|a| a == m.ato))
             .filter(|m| {
                 r.conceito

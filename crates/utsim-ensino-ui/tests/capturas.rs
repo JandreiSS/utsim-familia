@@ -696,6 +696,137 @@ fn telas_do_cronometro() {
 }
 
 #[test]
+fn telas_do_cronometro_com_nota() {
+    use utsim_ensino_core::cronometro::{Amostra, avaliar};
+    use utsim_ensino_core::missao::Previsao;
+    let dir = tempfile::tempdir().unwrap();
+    let p = utsim_ensino_core::campanha::carregar_campanha().unwrap();
+    let i = p
+        .missoes
+        .iter()
+        .position(|m| m.missao.id == "ato6/cronoanalise")
+        .unwrap();
+    let mc = &p.missoes[i];
+    let cfg = mc.missao.cronometro_avaliado().unwrap().clone();
+    // A student whose first sixteen cycles, read by a hand, give an accepted sample.
+    let atrasos = [0.3, 0.6, 0.2, 0.8, 0.4, 0.5, 0.1, 0.7];
+    let lida = |cs: &[utsim_ensino_core::cronometro::Ciclo]| {
+        let mut a = Amostra::default();
+        for (k, c) in cs[..16].iter().enumerate() {
+            a.marcar(c.inicio + 0.2, c.fim + atrasos[k % atrasos.len()]);
+        }
+        a
+    };
+    let registro = (1..60)
+        .map(|k| format!("20270{k:02}"))
+        .find(|r| {
+            let cs = utsim_ensino_core::motor::ciclos_avaliados(mc, r).unwrap();
+            avaliar(&cfg, Some(&lida(&cs)), &cs).desempenho == 1.0
+        })
+        .unwrap();
+    let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);
+    app.salvar_identidade("Ana Souza", &registro, "ana");
+    app.abrir_missao(i);
+    let mut cap = Captura::new(Context::default(), vec2(1180.0, 800.0));
+    let _ = cap.imagem(3, |ui| app.draw(ui));
+    let ciclos = {
+        let m = app.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().pausado = true;
+        m.cronometro.as_ref().unwrap().ciclos.clone()
+    };
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "k1_missao_6_5_antes_de_medir");
+    assert!(distintas(&img) > 10);
+
+    // The sample timed: only the table, and the questions about it.
+    let amostra = lida(&ciclos);
+    {
+        let m = app.missao.as_mut().unwrap();
+        m.cronometro.as_mut().unwrap().amostra = amostra.clone();
+        m.animacao.as_mut().unwrap().ir_para(ciclos[15].fim + 2.0);
+    }
+    app.palco_solto = true;
+    cap.size = vec2(1180.0, 1900.0);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    salvar(&img, "k2_missao_6_5_amostra_e_perguntas");
+    assert!(distintas(&img) > 10);
+
+    // The graded run: the sample accepted, its numbers and the true times.
+    {
+        let m = app.missao.as_mut().unwrap();
+        for q in &mc.missao.previsao {
+            if let Previsao::Amostra { id, questao, .. } = q {
+                let v = questao.valor(&amostra).unwrap();
+                m.tentativa
+                    .previsoes
+                    .insert(id.clone(), RespostaPrevisao::Valor(v));
+                m.previsao_texto
+                    .insert(id.clone(), utsim_ensino_core::nota::fmt_num(v, 2));
+            }
+        }
+        m.tentativa.justificativas = vec![Some(0), Some(0)];
+        m.simular(registro.clone(), &NaHora, None);
+    }
+    cap.size = vec2(1180.0, 2700.0);
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    salvar(&img, "k3_missao_6_5_resultado");
+    assert!(
+        app.missao
+            .as_ref()
+            .unwrap()
+            .resultado
+            .as_ref()
+            .unwrap()
+            .resolvida
+    );
+
+    // A sample read long: not accepted.
+    let mut outro = App::com(
+        Perfil::em(&dir.path().join("outro")),
+        Arc::new(NaHora),
+        || 0,
+    );
+    outro.salvar_identidade("Beto Reis", &registro, "beto");
+    outro.abrir_missao(i);
+    outro.palco_solto = true;
+    let mut cap = Captura::new(Context::default(), vec2(1180.0, 2700.0));
+    let _ = cap.imagem(3, |ui| outro.draw(ui));
+    {
+        let m = outro.missao.as_mut().unwrap();
+        m.animacao.as_mut().unwrap().pausado = true;
+        let mut a = Amostra::default();
+        for c in &ciclos[..12] {
+            a.marcar(c.inicio, c.fim + 2.6);
+        }
+        for q in &mc.missao.previsao {
+            if let Previsao::Amostra { id, questao, .. } = q {
+                let v = questao.valor(&a).unwrap();
+                m.tentativa
+                    .previsoes
+                    .insert(id.clone(), RespostaPrevisao::Valor(v));
+                m.previsao_texto
+                    .insert(id.clone(), utsim_ensino_core::nota::fmt_num(v, 2));
+            }
+        }
+        m.cronometro.as_mut().unwrap().amostra = a;
+        m.tentativa.justificativas = vec![Some(0), Some(0)];
+        m.simular(registro, &NaHora, None);
+    }
+    let img = cap.imagem(4, |ui| outro.draw(ui));
+    salvar(&img, "k4_missao_6_5_amostra_nao_aceita");
+    assert!(
+        !outro
+            .missao
+            .as_ref()
+            .unwrap()
+            .resultado
+            .as_ref()
+            .unwrap()
+            .resolvida
+    );
+}
+
+#[test]
 fn telas_das_pecas() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = App::com(Perfil::em(dir.path()), Arc::new(NaHora), || 0);

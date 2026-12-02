@@ -248,7 +248,49 @@ pub fn conferir(m: &MissaoCarregada) -> Result<Conferencia, ErroMotor> {
         c.erros
             .push("a referência e o estado inicial empatam estatisticamente".into());
     }
+    c.erros.extend(conferir_cronometro(m)?);
     Ok(c)
+}
+
+/// A mission that grades the sample of the stopwatch can be solved: the observation has
+/// cycles to spare, the station rests between two of them (the student can mark each end
+/// and each start), and a student who marks the cycles at the right instants has the
+/// sample accepted.
+fn conferir_cronometro(m: &MissaoCarregada) -> Result<Vec<String>, ErroMotor> {
+    use crate::cronometro::{Amostra, avaliar};
+    let Some(cfg) = m.missao.cronometro_avaliado() else {
+        return Ok(Vec::new());
+    };
+    let mut erros = Vec::new();
+    let ciclos = crate::motor::ciclos_avaliados(m, "")?;
+    if ciclos.len() < 3 * cfg.minimo {
+        erros.push(format!(
+            "cronometro: a observação tem {} ciclos, menos que três vezes o mínimo de {}",
+            ciclos.len(),
+            cfg.minimo
+        ));
+    }
+    let colados = ciclos
+        .windows(2)
+        .filter(|w| w[1].inicio - w[0].fim < 1e-9)
+        .count();
+    if 10 * colados > ciclos.len() {
+        erros.push(format!(
+            "cronometro: {colados} de {} ciclos começam no instante em que o anterior termina",
+            ciclos.len()
+        ));
+    }
+    let mut todos = Amostra::default();
+    for c in &ciclos {
+        todos.marcar(c.inicio, c.fim);
+    }
+    let r = avaliar(cfg, Some(&todos), &ciclos);
+    if !r.aceita || r.desempenho < 1.0 {
+        erros.push(
+            "cronometro: quem marca todos os ciclos da observação não tem a amostra aceita".into(),
+        );
+    }
+    Ok(erros)
 }
 
 /// The optimum of the pieces of a mission (exact search), as decisions.

@@ -222,6 +222,12 @@ impl EstadoMissao {
         let mut t = self.tentativa.clone();
         t.rodada = self.rodadas + 1;
         t.aluno = aluno.clone();
+        // Where the sample of the stopwatch is graded, it goes in the attempt.
+        t.amostra = self
+            .cronometro
+            .as_ref()
+            .filter(|_| self.missao().missao.cronometro_avaliado().is_some())
+            .map(|c| c.amostra.clone());
         let pacote = self.pacote.clone();
         let i = self.indice;
         self.erro = None;
@@ -346,6 +352,10 @@ pub fn aplicar_rodada(app: &mut App, r: Rodada) {
                 }
                 m.grafico = Some(g);
                 m.decisoes_rodada = t.decisoes.clone();
+                // The sample this run graded: its numbers and its true times may show.
+                if let Some(c) = m.cronometro.as_mut() {
+                    c.avaliada = t.amostra.clone();
+                }
                 // The observation of a stopwatch stays on the scene where it is: the
                 // student may be in the middle of a cycle.
                 if !crate::cronometro::observando(m) {
@@ -1077,7 +1087,14 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         // Its button is under the scene while the observation plays there.
         let na_cena =
             m.cena_viva && m.animacao.is_some() && m.tentativa.decisoes == m.decisoes_rodada;
-        crate::cronometro::painel(ui, m, missao, !na_cena);
+        // The sample goes to UTSim Estatística when that app is installed.
+        let dados = app.perfil.dir.join("dados");
+        let analise = app
+            .apps_analise
+            .iter()
+            .any(|a| a == "estatistica")
+            .then_some(dados.as_path());
+        crate::cronometro::painel(ui, m, missao, !na_cena, analise);
         ui.add_space(6.0);
     }
 
@@ -1235,13 +1252,28 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     }
 
     if !missao.previsao.is_empty() {
-        secao(ui, texto::missao_previsao());
-        ui.label(RichText::new(texto::prever_antes()).weak());
+        // Questions about the sample the student timed are no predictions: they are
+        // answered from the table, and a sample other than the graded one opens them
+        // again (the answers the result showed are those of the old sample).
+        let so_amostra = missao
+            .previsao
+            .iter()
+            .all(|p| matches!(p, Previsao::Amostra { .. }));
+        let amostra_nova = missao.cronometro_avaliado().is_some()
+            && m.cronometro.as_ref().is_some_and(|c| !c.ja_avaliada());
+        if so_amostra {
+            secao(ui, texto::cron_perguntas());
+            ui.label(RichText::new(texto::cron_perguntas_texto()).weak());
+        } else {
+            secao(ui, texto::missao_previsao());
+            ui.label(RichText::new(texto::prever_antes()).weak());
+        }
         let travada = m.previsao_travada;
         confirmar_previsao = tem_previa && !travada;
         for p in &missao.previsao {
             ui.label(p.pergunta());
-            ui.add_enabled_ui(!travada, |ui| match p {
+            let aberta = !travada || (matches!(p, Previsao::Amostra { .. }) && amostra_nova);
+            ui.add_enabled_ui(aberta, |ui| match p {
                 Previsao::Escolha { id, opcoes, .. } => {
                     let atual = match m.tentativa.previsoes.get(id) {
                         Some(RespostaPrevisao::Escolha(i)) => Some(*i),
@@ -1286,6 +1318,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                 }
                 Previsao::Valor { id, unidade, .. }
                 | Previsao::Calculo { id, unidade, .. }
+                | Previsao::Amostra { id, unidade, .. }
                 | Previsao::Dados { id, unidade, .. } => {
                     ui.horizontal(|ui| {
                         let txt = m.previsao_texto.entry(id.clone()).or_default();
@@ -1306,7 +1339,7 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
                 }
             });
         }
-        if prova.is_none() && m.pacote.pacote.interacao.apostas {
+        if prova.is_none() && m.pacote.pacote.interacao.apostas && !so_amostra {
             // How sure: no points, locked with the predictions.
             ui.horizontal_wrapped(|ui| {
                 ui.label(texto::confianca_pergunta())
@@ -1519,8 +1552,16 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
     } else {
         m.tentativa.aposta = None;
     }
+    // A sample to grade needs the readings the mission asks for.
+    let falta_amostra = missao.cronometro_avaliado().and_then(|c| {
+        let n = m.cronometro.as_ref().map_or(0, |x| x.amostra.n());
+        (crate::cronometro::tem(m) && n < c.minimo).then_some(c.minimo)
+    });
     ui.horizontal(|ui| {
-        let pode = m.trabalho.is_none() && m.previsoes_completas() && bloqueio.is_none();
+        let pode = m.trabalho.is_none()
+            && m.previsoes_completas()
+            && bloqueio.is_none()
+            && falta_amostra.is_none();
         if ui
             .add_enabled(
                 pode,
@@ -1537,7 +1578,15 @@ pub fn tela_missao(app: &mut App, ui: &mut Ui, fixo: bool) {
         {
             m.simular(aluno.clone(), executor.as_ref(), Some(ctx.clone()));
         }
-        if !m.previsoes_completas() {
+        if let Some(minimo) = falta_amostra {
+            ui.label(
+                RichText::new(texto::f_literal(
+                    texto::cron_falta_amostra(),
+                    &[&minimo.to_string()],
+                ))
+                .weak(),
+            );
+        } else if !m.previsoes_completas() {
             ui.label(RichText::new(texto::missao_responda_previsoes()).weak());
         }
         if let Some((pr, _)) = &prova {
@@ -1785,6 +1834,10 @@ fn resultado(
         None => {}
     }
     tabela_metricas(ui, r, true);
+    if let Some(a) = &r.amostra {
+        let unidade = missao.animacao.unidade.clone().unwrap_or_default();
+        crate::cronometro::resultado(ui, a, &unidade, r.resolvida);
+    }
     ui.label(texto::f(
         texto::missao_pontos(),
         &[
@@ -1902,10 +1955,14 @@ fn resto_do_resultado(
             );
         }
         // A number: the answer beside the right value and the band of accepted answers.
-        if let Some(RespostaPrevisao::Valor(x)) = previsoes.get(q.id()) {
+        // (No ruler for a question about a sample that was not there.)
+        if let Some(RespostaPrevisao::Valor(x)) = previsoes.get(q.id())
+            && p.esperado_numero.is_finite()
+        {
             let unidade = match q {
                 Previsao::Valor { unidade, .. }
                 | Previsao::Calculo { unidade, .. }
+                | Previsao::Amostra { unidade, .. }
                 | Previsao::Dados { unidade, .. } => unidade.as_str(),
                 Previsao::Escolha { .. } => "",
             };

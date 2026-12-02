@@ -78,6 +78,31 @@ pub fn opcoes(produto: &str, m: &MissaoCarregada) -> Vec<String> {
     a
 }
 
+/// Writes the sample the student timed with the stopwatch of mission `missao` (its CSV)
+/// as `<dir>/<missao>/amostra.csv`.
+pub fn gravar_amostra(dir: &Path, missao: &str, csv: &str) -> Result<PathBuf> {
+    let pasta = dir.join(slug(missao));
+    std::fs::create_dir_all(&pasta)?;
+    let p = pasta.join("amostra.csv");
+    std::fs::write(&p, csv)?;
+    Ok(p)
+}
+
+/// Writes that sample and opens it in the installed app `produto`. The path of the file.
+pub fn analisar_amostra(produto_id: &str, dir: &Path, missao: &str, csv: &str) -> Result<PathBuf> {
+    let (exe, padrao, pasta) = produto(produto_id).ok_or_else(|| {
+        Erro::Invalido(format!(
+            "o app '{produto_id}' não está instalado pelo launcher neste computador"
+        ))
+    })?;
+    let arquivo = gravar_amostra(dir, missao, csv)?;
+    std::process::Command::new(&exe)
+        .args(argumentos(&padrao, std::slice::from_ref(&arquivo)))
+        .current_dir(pasta)
+        .spawn()?;
+    Ok(arquivo)
+}
+
 /// Writes the data of `m` in `dir` and opens them in the installed app `produto`. The paths
 /// of the files.
 pub fn analisar(
