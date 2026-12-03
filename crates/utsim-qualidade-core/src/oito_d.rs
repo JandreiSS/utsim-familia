@@ -132,6 +132,9 @@ pub struct Prevencao {
     pub plano_controle_atualizado: bool,
     #[serde(default)]
     pub outros_processos: String,
+    /// Preventive actions (standards, other lines, training), with deadline and owner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acoes: Vec<Tarefa>,
 }
 
 /// An 8D.
@@ -192,7 +195,9 @@ impl OitoD {
                 && self.acoes.iter().all(|a| {
                     a.tarefa.feita && a.verificacao.as_ref().is_some_and(|v| v.confirmada)
                 }),
-            self.prevencao.fmea_atualizado && self.prevencao.plano_controle_atualizado,
+            self.prevencao.fmea_atualizado
+                && self.prevencao.plano_controle_atualizado
+                && self.prevencao.acoes.iter().all(|t| t.feita),
             !self.encerrado_em.is_empty() && !self.licoes.trim().is_empty(),
         ]
     }
@@ -387,7 +392,16 @@ mod tests {
             fmea_atualizado: true,
             plano_controle_atualizado: true,
             outros_processos: String::new(),
+            acoes: vec![Tarefa {
+                acao: "Mesmo padrão no torno 3".into(),
+                responsavel: "processos".into(),
+                prazo: "2026-11-25".into(),
+                feita: false,
+            }],
         };
+        // A preventive action still open keeps D7 open.
+        assert!(!d.pode_encerrar());
+        d.prevencao.acoes[0].feita = true;
         assert!(d.pode_encerrar());
         d.licoes = "Primeira peça em todo setup".into();
         d.encerrado_em = "2026-12-01".into();
