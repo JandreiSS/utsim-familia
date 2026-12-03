@@ -13,6 +13,8 @@ utsim-edit.workspace = true
 utsim-pasta.workspace = true
 utsim-ui-tema = { workspace = true, features = ["abertura", "arquivos"] }
 utsim-estudo.workspace = true
+# A gravação do gêmeo digital como origem dos dados das ferramentas.
+utsim-gemeo.workspace = true
 utsim-ferramentas.workspace = true
 # As ferramentas desenhadas e editadas na tela (as mesmas do LSS).
 utsim-visual = { path = "../utsim-visual" }

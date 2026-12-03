@@ -15,6 +15,7 @@ pub mod abrir;
 pub mod carta;
 pub mod documento;
 pub mod ferramentas;
+pub mod gemeo;
 pub mod inicial;
 pub mod modelo;
 pub mod postos;

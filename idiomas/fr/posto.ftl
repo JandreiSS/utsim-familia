@@ -421,3 +421,24 @@ ferramentas-porques_comecado = 5 pourquoi commencé avec « { $causa } ».
 ferramentas-pareto_vivo = Cliquez sur une barre pour filtrer le tableau de données ; à nouveau, pour tout afficher.
 ferramentas-filtrando = Seulement les lignes de « { $categoria } » ({ $n }).
 ferramentas-mostrar_todas = Tout afficher
+
+# Ferramentas: puxar da gravação do gêmeo digital (gemeo.rs)
+ferramentas-puxar_da_gravacao_do_gemeo = Importer de l'enregistrement du jumeau
+ferramentas-gravacao_do_gemeo = Enregistrement du jumeau
+ferramentas-ler_a_gravacao = Lire l'enregistrement
+ferramentas-escolha_a_gravacao = Choisissez le dossier enregistré par le jumeau (celui de la session ou des sessions) et lisez-le.
+ferramentas-a_gravacao_nao_tem_tags = L'enregistrement n'a pas de tags à valeurs numériques.
+ferramentas-tag = Tag
+ferramentas-tag_leituras = { $tag } · { $n ->
+    [one] 1 lecture
+   *[other] { $n } lectures
+}
+ferramentas-preencher_com_a_gravacao = Remplir le tableau avec l'enregistrement
+ferramentas-a_tabela_atual_e_trocada_gemeo = Le tableau actuel est remplacé par les lectures du tag, dans l’ordre enregistré.
+ferramentas-dados_puxados_do_gemeo = Données importées de l'enregistrement du jumeau (tag { $tag }).
+ferramentas-a_tag_nao_tem_valores = Le tag { $tag } n'a pas de bonnes lectures à valeur numérique.
+ferramentas-leituras_do_gemeo_fora = { $n ->
+    [one] 1 lecture mauvaise, incertaine ou non numérique a été écartée.
+   *[other] { $n } lectures mauvaises, incertaines ou non numériques ont été écartées.
+}
+ferramentas-sessao_em_gravacao = La session enregistre encore : relisez pour importer les nouvelles lectures.

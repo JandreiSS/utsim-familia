@@ -419,3 +419,24 @@ ferramentas-porques_comecado = 5 porqués empezado con "{ $causa }".
 ferramentas-pareto_vivo = Haga clic en una barra para filtrar la tabla de datos; otra vez, para mostrar todas.
 ferramentas-filtrando = Solo las filas de "{ $categoria }" ({ $n }).
 ferramentas-mostrar_todas = Mostrar todas
+
+# Ferramentas: puxar da gravação do gêmeo digital (gemeo.rs)
+ferramentas-puxar_da_gravacao_do_gemeo = Traer de la grabación del gemelo
+ferramentas-gravacao_do_gemeo = Grabación del gemelo
+ferramentas-ler_a_gravacao = Leer la grabación
+ferramentas-escolha_a_gravacao = Elija la carpeta que grabó el gemelo (la de la sesión o la de las sesiones) y léala.
+ferramentas-a_gravacao_nao_tem_tags = La grabación no tiene tags con valores numéricos.
+ferramentas-tag = Tag
+ferramentas-tag_leituras = { $tag } · { $n ->
+    [one] 1 lectura
+   *[other] { $n } lecturas
+}
+ferramentas-preencher_com_a_gravacao = Llenar la tabla con la grabación
+ferramentas-a_tabela_atual_e_trocada_gemeo = La tabla actual se reemplaza por las lecturas del tag, en el orden grabado.
+ferramentas-dados_puxados_do_gemeo = Datos traídos de la grabación del gemelo (tag { $tag }).
+ferramentas-a_tag_nao_tem_valores = El tag { $tag } no tiene lecturas buenas con valor numérico.
+ferramentas-leituras_do_gemeo_fora = { $n ->
+    [one] 1 lectura mala, incierta o sin número quedó fuera.
+   *[other] { $n } lecturas malas, inciertas o sin número quedaron fuera.
+}
+ferramentas-sessao_em_gravacao = La sesión aún está grabando: lea de nuevo para traer las lecturas nuevas.

@@ -419,3 +419,24 @@ ferramentas-porques_comecado = 5 whys started with "{ $causa }".
 ferramentas-pareto_vivo = Click a bar to filter the data table; again, to show all.
 ferramentas-filtrando = Only the rows of "{ $categoria }" ({ $n }).
 ferramentas-mostrar_todas = Show all
+
+# Ferramentas: puxar da gravação do gêmeo digital (gemeo.rs)
+ferramentas-puxar_da_gravacao_do_gemeo = Pull from the digital twin recording
+ferramentas-gravacao_do_gemeo = Twin recording
+ferramentas-ler_a_gravacao = Read the recording
+ferramentas-escolha_a_gravacao = Choose the folder the twin recorded (the session or the sessions folder) and read it.
+ferramentas-a_gravacao_nao_tem_tags = The recording has no tags with numeric values.
+ferramentas-tag = Tag
+ferramentas-tag_leituras = { $tag } · { $n ->
+    [one] 1 reading
+   *[other] { $n } readings
+}
+ferramentas-preencher_com_a_gravacao = Fill the table from the recording
+ferramentas-a_tabela_atual_e_trocada_gemeo = The current table is replaced by the readings of the tag, in recorded order.
+ferramentas-dados_puxados_do_gemeo = Data pulled from the twin recording (tag { $tag }).
+ferramentas-a_tag_nao_tem_valores = Tag { $tag } has no good readings with a numeric value.
+ferramentas-leituras_do_gemeo_fora = { $n ->
+    [one] 1 bad, uncertain or non-numeric reading was left out.
+   *[other] { $n } bad, uncertain or non-numeric readings were left out.
+}
+ferramentas-sessao_em_gravacao = The session is still recording: read again to bring the new readings.

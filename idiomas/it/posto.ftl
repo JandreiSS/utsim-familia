@@ -421,3 +421,24 @@ ferramentas-porques_comecado = 5 perché iniziato con "{ $causa }".
 ferramentas-pareto_vivo = Fai clic su una barra per filtrare la tabella dei dati; di nuovo, per mostrare tutto.
 ferramentas-filtrando = Solo le righe di "{ $categoria }" ({ $n }).
 ferramentas-mostrar_todas = Mostra tutto
+
+# Ferramentas: puxar da gravação do gêmeo digital (gemeo.rs)
+ferramentas-puxar_da_gravacao_do_gemeo = Prendi dalla registrazione del gemello
+ferramentas-gravacao_do_gemeo = Registrazione del gemello
+ferramentas-ler_a_gravacao = Leggi la registrazione
+ferramentas-escolha_a_gravacao = Scegli la cartella registrata dal gemello (quella della sessione o delle sessioni) e leggila.
+ferramentas-a_gravacao_nao_tem_tags = La registrazione non ha tag con valori numerici.
+ferramentas-tag = Tag
+ferramentas-tag_leituras = { $tag } · { $n ->
+    [one] 1 lettura
+   *[other] { $n } letture
+}
+ferramentas-preencher_com_a_gravacao = Riempi la tabella con la registrazione
+ferramentas-a_tabela_atual_e_trocada_gemeo = La tabella attuale è sostituita dalle letture del tag, nell’ordine registrato.
+ferramentas-dados_puxados_do_gemeo = Dati presi dalla registrazione del gemello (tag { $tag }).
+ferramentas-a_tag_nao_tem_valores = Il tag { $tag } non ha letture buone con valore numerico.
+ferramentas-leituras_do_gemeo_fora = { $n ->
+    [one] 1 lettura cattiva, incerta o non numerica è stata esclusa.
+   *[other] { $n } letture cattive, incerte o non numeriche sono state escluse.
+}
+ferramentas-sessao_em_gravacao = La sessione sta ancora registrando: rileggi per prendere le nuove letture.

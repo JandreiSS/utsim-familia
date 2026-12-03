@@ -162,6 +162,8 @@ const AMBAR: Color32 = Color32::from_rgb(235, 170, 60);
 const VERMELHO: Color32 = Color32::from_rgb(235, 95, 85);
 const ROXO: Color32 = Color32::from_rgb(180, 130, 235);
 const CINZA: Color32 = Color32::from_rgb(160, 168, 184);
+/// O selo da origem Gêmeo (o mesmo verde-água do projeto Gêmeo digital dos apps).
+const GEMEO: Color32 = Color32::from_rgb(70, 180, 150);
 /// As cores das séries dos gráficos.
 const PALETA: [Color32; 6] = [
     AZUL,
@@ -248,6 +250,12 @@ pub struct TelaFerramentas {
     /// Aviso sobre a origem dos dados (editados à mão, importados).
     nota: String,
     puxar: Puxar,
+    /// A gravação do gêmeo digital de onde as ferramentas puxam (a pasta da sessão, a
+    /// pasta das sessões ou um `.jsonl`). O app a preenche com a do projeto.
+    pub gravacao: String,
+    /// As tags da gravação lida: (caminho lido, resultado).
+    tags_gemeo: Option<(String, Result<Vec<crate::gemeo::Tag>, String>)>,
+    tag_gemeo: String,
     /// Arquivos do último relatório gravado.
     pub relatorios: Vec<PathBuf>,
     relatorio_estudo: bool,
@@ -293,6 +301,9 @@ impl TelaFerramentas {
             aba: String::new(),
             nota: String::new(),
             puxar: Puxar::default(),
+            gravacao: String::new(),
+            tags_gemeo: None,
+            tag_gemeo: String::new(),
             relatorios: Vec::new(),
             relatorio_estudo: false,
             desmarcadas: Vec::new(),
@@ -1244,6 +1255,7 @@ impl TelaFerramentas {
                         Origem::Simulado { .. } => AMBAR,
                         Origem::Importado { .. } => ROXO,
                         Origem::Manual => CINZA,
+                        Origem::Gemeo { .. } => GEMEO,
                     };
                     selo(ui, a.origem.rotulo(), cor);
                     ui.label(RichText::new(a.origem.descricao()).small());
@@ -1341,6 +1353,131 @@ impl TelaFerramentas {
                 .unwrap_or_default();
             self.escolher_aplicacao(&prox);
         }
+    }
+
+    // ---- gêmeo digital --------------------------------------------------------------
+
+    /// Lê as tags da gravação escolhida (uma vez por caminho).
+    pub fn ler_gravacao(&mut self) -> Result<usize, String> {
+        let caminho = self.gravacao.trim().to_string();
+        let r = crate::gemeo::abrir(&caminho).map(|rec| crate::gemeo::tags(&rec));
+        let n = r.as_ref().map(Vec::len).map_err(Clone::clone);
+        self.tags_gemeo = Some((caminho, r));
+        n
+    }
+
+    /// As tags da última gravação lida.
+    pub fn tags_gemeo(&self) -> &[crate::gemeo::Tag] {
+        match &self.tags_gemeo {
+            Some((_, Ok(t))) => t,
+            _ => &[],
+        }
+    }
+
+    /// Troca a tabela da aplicação pelos valores da tag escolhida.
+    pub fn puxar_gemeo(&mut self, s: &mut Sessao, a: &mut Aplicacao, tag: &str) -> bool {
+        match crate::gemeo::puxar(&self.gravacao, tag, a.ferramenta, a.parametros.subgrupo) {
+            Ok((t, o, avisos)) => {
+                a.tabela = t;
+                a.origem = o;
+                a.parametros.colunas.clear();
+                self.nota = avisos.join(" ");
+                s.avisar(fx(
+                    "ferramentas-dados_puxados_do_gemeo",
+                    &[("tag", vx(&tag))],
+                ));
+                true
+            }
+            Err(err) => {
+                s.falhar(err);
+                false
+            }
+        }
+    }
+
+    fn gemeo_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &mut Sessao,
+        a: &mut Aplicacao,
+        assunto: &Assunto,
+    ) {
+        egui::CollapsingHeader::new(tx("ferramentas-puxar_da_gravacao_do_gemeo"))
+            .id_salt(("gemeo", a.id.clone()))
+            .show(ui, |ui| {
+                let largura = (ui.available_width() - 110.0).max(160.0);
+                utsim_ui_tema::arquivos::campo(
+                    ui,
+                    &mut self.gravacao,
+                    utsim_ui_tema::arquivos::Tipo::Pasta,
+                    tx("ferramentas-gravacao_do_gemeo"),
+                    &[],
+                    largura,
+                );
+                let caminho = self.gravacao.trim().to_string();
+                let lida = self.tags_gemeo.as_ref().is_some_and(|(c, _)| *c == caminho);
+                if ui
+                    .add_enabled(
+                        !caminho.is_empty(),
+                        egui::Button::new(tx("ferramentas-ler_a_gravacao")),
+                    )
+                    .clicked()
+                    || (!lida && !caminho.is_empty() && self.tags_gemeo.is_none())
+                {
+                    let _ = self.ler_gravacao();
+                }
+                let tags: Vec<crate::gemeo::Tag> = match &self.tags_gemeo {
+                    Some((c, Ok(t))) if *c == caminho => t.clone(),
+                    Some((c, Err(e))) if *c == caminho => {
+                        ui.label(RichText::new(e).color(VERMELHO));
+                        return;
+                    }
+                    _ => {
+                        ui.weak(tx("ferramentas-escolha_a_gravacao"));
+                        return;
+                    }
+                };
+                if tags.is_empty() {
+                    ui.weak(tx("ferramentas-a_gravacao_nao_tem_tags"));
+                    return;
+                }
+                // As tags do nó do estudo vêm primeiro e a primeira delas já fica escolhida.
+                let do_no = |t: &crate::gemeo::Tag| {
+                    !assunto.objeto.is_empty()
+                        && t.objeto.as_deref() == Some(assunto.objeto.as_str())
+                };
+                let mut ordem = tags.clone();
+                ordem.sort_by_key(|t| !do_no(t));
+                if !ordem.iter().any(|t| t.tag == self.tag_gemeo) {
+                    self.tag_gemeo = ordem[0].tag.clone();
+                }
+                ui.horizontal(|ui| {
+                    ui.label(tx("ferramentas-tag"));
+                    egui::ComboBox::from_id_salt(("tag_gemeo", a.id.clone()))
+                        .selected_text(self.tag_gemeo.clone())
+                        .width(240.0)
+                        .show_ui(ui, |ui| {
+                            for t in &ordem {
+                                let mut rotulo = fx(
+                                    "ferramentas-tag_leituras",
+                                    &[("tag", vx(&t.tag)), ("n", vx(&t.n))],
+                                );
+                                if let Some(o) = &t.objeto {
+                                    rotulo.push_str(&format!(" · {o}"));
+                                }
+                                ui.selectable_value(&mut self.tag_gemeo, t.tag.clone(), rotulo);
+                            }
+                        });
+                });
+                if ui
+                    .button(tx("ferramentas-preencher_com_a_gravacao"))
+                    .clicked()
+                {
+                    let tag = self.tag_gemeo.clone();
+                    self.puxar_gemeo(s, a, &tag);
+                }
+                ui.weak(tx("ferramentas-a_tabela_atual_e_trocada_gemeo"));
+            });
     }
 
     // ---- dados ---------------------------------------------------------------------
@@ -1507,6 +1644,9 @@ impl TelaFerramentas {
                     }
                 }
             });
+        if a.ferramenta.aceita_gemeo() {
+            self.gemeo_ui(ui, s, a, assunto);
+        }
         let Some(sim) = self.simular.clone() else {
             return;
         };

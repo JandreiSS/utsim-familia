@@ -75,6 +75,7 @@ Toda ferramenta funciona com ou sem simulação. Os dados podem ser:
 - **Manual:** digitados na grade da ferramenta;
 - **Importado:** de um CSV (`;` com vírgula decimal, tabulação ou `,`) ou de uma aba de um xlsx, com o nome do arquivo, a aba e o SHA-256 guardados na origem;
 - **Simulado:** puxados de uma rodada do modelo do nó (só no UTSim Qualidade), como os defeitos do nó por tipo, os defeitos do modelo, os defeitos por nó, as medições de uma característica ou duas características medidas na mesma peça.
+- **Gêmeo:** os valores de uma tag da gravação do gêmeo digital (os sensores da fábrica), em "Puxar da gravação do gêmeo", no histograma, na capacidade, na carta de controle e no MSA tipo 1. Escolha a pasta que o gêmeo gravou (a da sessão ou a das sessões, que dá a mais recente) e a tag; as tags ligadas ao nó do estudo vêm primeiro. Entram as leituras boas e numéricas, na ordem gravada (a carta corta os subgrupos pelo tamanho escolhido), e a origem guarda a sessão, a tag, quantas leituras entraram e o SHA-256 da gravação. Leituras ruins ou incertas ficam de fora, com aviso. No UTSim Qualidade, a gravação do projeto Gêmeo digital já vem preenchida.
 
 Editar à mão uma tabela importada ou simulada muda a origem para Manual, e a tela avisa.
 

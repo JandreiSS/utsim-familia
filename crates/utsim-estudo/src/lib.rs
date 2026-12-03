@@ -174,6 +174,18 @@ impl Ferramenta {
         )
     }
 
+    /// Se a ferramenta lê uma série de valores que pode vir de uma tag da gravação do
+    /// gêmeo digital (ver [`tabela_de_valores`]).
+    pub fn aceita_gemeo(self) -> bool {
+        matches!(
+            self,
+            Ferramenta::Histograma
+                | Ferramenta::Capacidade
+                | Ferramenta::CartaControle
+                | Ferramenta::MsaTipo1
+        )
+    }
+
     /// Se a ferramenta pode puxar dados de uma simulação do modelo.
     pub fn simulavel(self) -> bool {
         matches!(
@@ -269,15 +281,29 @@ pub enum Origem {
         #[serde(default)]
         quando: String,
     },
+    /// Da gravação do gêmeo digital (sensores da fábrica): a gravação como foi escolhida,
+    /// a sessão lida, a tag, quantas leituras entraram e o SHA-256 dos arquivos de
+    /// observação.
+    Gemeo {
+        gravacao: String,
+        #[serde(default)]
+        sessao: String,
+        tag: String,
+        #[serde(default)]
+        leituras: usize,
+        #[serde(default)]
+        hash: String,
+    },
 }
 
 impl Origem {
-    /// O rótulo curto (`Simulado`, `Manual`, `Importado`).
+    /// O rótulo curto (`Simulado`, `Manual`, `Importado`, `Gêmeo`).
     pub fn rotulo(&self) -> &'static str {
         match self {
             Origem::Manual => "Manual",
             Origem::Importado { .. } => "Importado",
             Origem::Simulado { .. } => "Simulado",
+            Origem::Gemeo { .. } => "Gêmeo",
         }
     }
 
@@ -322,7 +348,44 @@ impl Origem {
                 }
                 s
             }
+            Origem::Gemeo {
+                sessao,
+                tag,
+                leituras,
+                hash,
+                ..
+            } => {
+                let h: String = hash.chars().take(12).collect();
+                format!(
+                    "Gêmeo digital: tag {tag}, sessão {sessao}, {leituras} {} (SHA-256 {h}…)",
+                    if *leituras == 1 {
+                        "leitura"
+                    } else {
+                        "leituras"
+                    }
+                )
+            }
         }
+    }
+}
+
+/// A tabela de uma série de valores lidos em ordem (a tag de uma gravação): a carta de
+/// controle ganha a coluna do subgrupo (de `subgrupo` em `subgrupo` leituras, 1 = valores
+/// individuais); as outras ferramentas ficam com a coluna "Valor".
+pub fn tabela_de_valores(f: Ferramenta, valores: &[f64], subgrupo: usize) -> Tabela {
+    let k = subgrupo.max(1);
+    if f == Ferramenta::CartaControle {
+        let mut t = Tabela::nova(&["Subgrupo", "Valor"]);
+        t.linhas = valores
+            .iter()
+            .enumerate()
+            .map(|(i, v)| vec![(i / k + 1).to_string(), num(*v, 6)])
+            .collect();
+        t
+    } else {
+        let mut t = Tabela::nova(&["Valor"]);
+        t.linhas = valores.iter().map(|v| vec![num(*v, 6)]).collect();
+        t
     }
 }
 
