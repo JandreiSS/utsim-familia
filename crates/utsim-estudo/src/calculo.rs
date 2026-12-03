@@ -86,6 +86,22 @@ pub struct Resultado {
 }
 
 impl Resultado {
+    /// O pior tom dos achados (`Danger`, depois `Warn`, depois `Ok`), o veredito de um
+    /// estudo como o MSA; `None` sem achado com tom.
+    pub fn veredito(&self) -> Option<Tone> {
+        let peso = |t: Tone| match t {
+            Tone::Danger => 3,
+            Tone::Warn => 2,
+            Tone::Ok => 1,
+            Tone::Info => 0,
+        };
+        self.achados
+            .iter()
+            .map(|a| a.tom)
+            .filter(|t| peso(*t) > 0)
+            .max_by_key(|t| peso(*t))
+    }
+
     /// Se não há nada para mostrar além de avisos.
     pub fn vazio(&self) -> bool {
         self.indicadores.is_empty()

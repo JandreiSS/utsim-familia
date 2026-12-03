@@ -174,6 +174,18 @@ impl Ferramenta {
         )
     }
 
+    /// Se a ferramenta é um estudo do sistema de medição (R&R, tipo 1, linearidade ou
+    /// atributos), que pode dizer o instrumento e a data.
+    pub fn e_msa(self) -> bool {
+        matches!(
+            self,
+            Ferramenta::Msa
+                | Ferramenta::MsaTipo1
+                | Ferramenta::MsaLinearidade
+                | Ferramenta::MsaAtributos
+        )
+    }
+
     /// Se a ferramenta pode ler os dados da gravação do gêmeo digital: uma série de
     /// valores de uma tag (ver [`tabela_de_valores`]), os pares de duas tags (dispersão) ou
     /// uma tag por nó (estratificação).
@@ -485,6 +497,13 @@ pub struct Parametros {
     /// FMEA: a partir de que severidade a linha é crítica.
     #[serde(default = "nove")]
     pub severidade_critica: u8,
+    /// MSA: o instrumento estudado (código ou nome), que liga o estudo à validade do MSA do
+    /// instrumento.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub instrumento: String,
+    /// MSA: a data em que o estudo foi feito (`AAAA-MM-DD`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub data_msa: String,
 }
 
 fn um() -> usize {
@@ -509,6 +528,8 @@ impl Default for Parametros {
             referencia: None,
             outros_abaixo: 0.0,
             severidade_critica: 9,
+            instrumento: String::new(),
+            data_msa: String::new(),
         }
     }
 }

@@ -203,3 +203,38 @@ fn the_other_msa_studies_judge_the_gauge() {
         g.achados
     );
 }
+
+#[test]
+fn the_msa_studies_have_a_verdict_and_an_optional_instrument() {
+    let e = estudo_demonstracao();
+    for a in e.aplicacoes.iter().filter(|a| a.ferramenta.e_msa()) {
+        let r = calcular(a, &e.assunto.problema);
+        assert!(r.veredito().is_some(), "{:?}", a.ferramenta);
+    }
+    assert!(!Ferramenta::Pareto.e_msa());
+    // The instrument and the date stay out of the file when empty, and come back.
+    let mut p = crate::Parametros::default();
+    let j = serde_json::to_string(&p).unwrap();
+    assert!(!j.contains("instrumento") && !j.contains("data_msa"), "{j}");
+    p.instrumento = "PAQ-07".into();
+    p.data_msa = "2026-06-01".into();
+    let j = serde_json::to_string(&p).unwrap();
+    assert_eq!(serde_json::from_str::<crate::Parametros>(&j).unwrap(), p);
+    let r = Resultado {
+        achados: vec![
+            Achado {
+                tom: Tone::Ok,
+                titulo: String::new(),
+                texto: String::new(),
+            },
+            Achado {
+                tom: Tone::Warn,
+                titulo: String::new(),
+                texto: String::new(),
+            },
+        ],
+        ..Resultado::default()
+    };
+    assert_eq!(r.veredito(), Some(Tone::Warn));
+    assert_eq!(Resultado::default().veredito(), None);
+}

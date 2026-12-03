@@ -2208,6 +2208,29 @@ fn parametros_ui(ui: &mut egui::Ui, a: &mut Aplicacao) {
                 ui.horizontal(|ui| opcional(ui, tx("ferramentas-rotulo_usar"), &mut p.tolerancia));
                 ui.end_row();
             }
+            if f.e_msa() {
+                ui.label(tx("ferramentas-instrumento"));
+                ui.horizontal(|ui| {
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut p.instrumento)
+                            .hint_text(tx("ferramentas-instrumento_dica"))
+                            .desired_width(160.0),
+                    );
+                    // O estudo ligado a um instrumento ganha a data de hoje, que dá a validade.
+                    if r.changed() && !p.instrumento.trim().is_empty() && p.data_msa.is_empty() {
+                        p.data_msa = util::hoje();
+                    }
+                    ui.label(tx("ferramentas-data_do_msa"));
+                    util::campo_data_com_dica(
+                        ui,
+                        &mut p.data_msa,
+                        None,
+                        110.0,
+                        tx("ferramentas-data_do_msa_dica"),
+                    );
+                });
+                ui.end_row();
+            }
             if f == Ferramenta::Pareto {
                 ui.label(tx("ferramentas-outros_abaixo_de"));
                 ui.add(
