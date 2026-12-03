@@ -1804,6 +1804,14 @@ fn papeis(a: &Aplicacao) -> &'static [&'static str] {
             }
         }
         Ferramenta::Msa => &["papel-peca", "papel-operador", "papel-valor"],
+        Ferramenta::MsaTipo1 => &["papel-valor"],
+        Ferramenta::MsaLinearidade => &["papel-referencia", "papel-valor"],
+        Ferramenta::MsaAtributos => &[
+            "papel-peca",
+            "papel-avaliador",
+            "papel-resposta",
+            "papel-padrao",
+        ],
         _ => &[],
     }
 }
@@ -1925,7 +1933,15 @@ fn parametros_ui(ui: &mut egui::Ui, a: &mut Aplicacao) {
                     });
                 ui.end_row();
             }
-            if f == Ferramenta::Msa {
+            if f == Ferramenta::MsaTipo1 {
+                ui.label(tx("ferramentas-referencia_da_peca_padrao"));
+                ui.horizontal(|ui| opcional(ui, tx("ferramentas-rotulo_usar"), &mut p.referencia));
+                ui.end_row();
+            }
+            if matches!(
+                f,
+                Ferramenta::Msa | Ferramenta::MsaTipo1 | Ferramenta::MsaLinearidade
+            ) {
                 ui.label(tx("ferramentas-tolerancia_lse_lie"));
                 ui.horizontal(|ui| opcional(ui, tx("ferramentas-rotulo_usar"), &mut p.tolerancia));
                 ui.end_row();

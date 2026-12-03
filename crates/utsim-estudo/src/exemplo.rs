@@ -155,6 +155,63 @@ pub fn estudo_demonstracao() -> Estudo {
         }
         a.tabela.linhas = rows;
     });
+    add(Ferramenta::MsaTipo1, &|a| {
+        a.titulo = "Tipo 1 do calibrador de diâmetro".into();
+        a.tabela.colunas = vec!["Leitura (mm)".into()];
+        a.parametros.referencia = Some(10.0);
+        a.parametros.tolerancia = Some(0.8);
+        a.tabela.linhas = (0..50)
+            .map(|i| {
+                vec![crate::num(
+                    10.001 + 0.004 * ((i * 7 % 13) as f64 - 6.0) / 6.0,
+                    4,
+                )]
+            })
+            .collect();
+    });
+    add(Ferramenta::MsaLinearidade, &|a| {
+        a.titulo = "Linearidade do calibrador de diâmetro".into();
+        a.parametros.tolerancia = Some(0.8);
+        let mut rows = Vec::new();
+        for (k, refe) in [9.6, 9.8, 10.0, 10.2, 10.4].into_iter().enumerate() {
+            for i in 0..10 {
+                let vies = 0.002 + 0.01 * (refe - 10.0);
+                let ruido = 0.003 * (((k * 10 + i) * 5 % 9) as f64 - 4.0) / 4.0;
+                rows.push(vec![
+                    crate::num(refe, 1),
+                    crate::num(refe + vies + ruido, 4),
+                ]);
+            }
+        }
+        a.tabela.linhas = rows;
+    });
+    add(Ferramenta::MsaAtributos, &|a| {
+        a.titulo = "Inspeção visual de rebarba".into();
+        let padrao = [
+            "OK", "NOK", "OK", "OK", "NOK", "OK", "NOK", "OK", "OK", "NOK",
+        ];
+        let mut rows = Vec::new();
+        for (p, certo) in padrao.iter().enumerate() {
+            for av in ["Ana", "Bruno", "Caio"] {
+                for k in 0..2 {
+                    // O Caio erra a peça 3 numa das vezes e a 8 nas duas.
+                    let erra = av == "Caio" && ((p == 2 && k == 1) || p == 7);
+                    let r = if erra {
+                        if *certo == "OK" { "NOK" } else { "OK" }
+                    } else {
+                        certo
+                    };
+                    rows.push(vec![
+                        format!("P{}", p + 1),
+                        av.to_string(),
+                        r.to_string(),
+                        certo.to_string(),
+                    ]);
+                }
+            }
+        }
+        a.tabela.linhas = rows;
+    });
     add(Ferramenta::Ishikawa, &|a| {
         let causas: [&[&str]; 6] = [
             &["Gabarito gasto", "Folga no fuso"],

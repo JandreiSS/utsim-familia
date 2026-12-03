@@ -22,6 +22,9 @@ pub fn chave(f: Ferramenta) -> &'static str {
         Ferramenta::CartaControle => "carta",
         Ferramenta::Capacidade => "capacidade",
         Ferramenta::Msa => "msa",
+        Ferramenta::MsaTipo1 => "msa_tipo1",
+        Ferramenta::MsaLinearidade => "msa_linearidade",
+        Ferramenta::MsaAtributos => "msa_atributos",
         Ferramenta::Ishikawa => "ishikawa",
         Ferramenta::CincoPorques => "cinco_porques",
         Ferramenta::Fmea => "fmea",
@@ -150,6 +153,29 @@ pub fn aplicar(a: &mut Aplicacao, t: Tabela, origem: Origem) {
                 .or_else(|| ultima_numerica(&t))
                 .unwrap_or(2);
             p.colunas = vec![peca, op, medida];
+            a.tabela = t;
+        }
+        Ferramenta::MsaTipo1 => {
+            let medida = achar(&t, &["medida", "medicao", "valor", "leitura"])
+                .or_else(|| ultima_numerica(&t))
+                .unwrap_or(0);
+            p.colunas = vec![medida];
+            a.tabela = t;
+        }
+        Ferramenta::MsaLinearidade => {
+            let refe = achar(&t, &["referencia", "padrao", "nominal"]).unwrap_or(0);
+            let medida = achar(&t, &["medida", "medicao", "valor", "leitura"])
+                .or_else(|| ultima_numerica(&t).filter(|&c| c != refe))
+                .unwrap_or(if refe == 0 { 1 } else { 0 });
+            p.colunas = vec![refe, medida];
+            a.tabela = t;
+        }
+        Ferramenta::MsaAtributos => {
+            let peca = achar(&t, &["peca", "pecas", "item", "parte", "amostra"]).unwrap_or(0);
+            let av = achar(&t, &["avaliador", "operador", "inspetor", "operadora"]).unwrap_or(1);
+            let resp = achar(&t, &["resposta", "avaliacao", "resultado", "decisao"]).unwrap_or(2);
+            let padrao = achar(&t, &["padrao", "referencia", "correto", "gabarito"]).unwrap_or(3);
+            p.colunas = vec![peca, av, resp, padrao];
             a.tabela = t;
         }
         Ferramenta::Estratificacao => {

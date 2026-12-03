@@ -42,6 +42,9 @@ pub enum Ferramenta {
     CartaControle,
     Capacidade,
     Msa,
+    MsaTipo1,
+    MsaLinearidade,
+    MsaAtributos,
     Ishikawa,
     CincoPorques,
     Fmea,
@@ -52,7 +55,7 @@ pub enum Ferramenta {
 }
 
 impl Ferramenta {
-    pub const TODAS: [Ferramenta; 15] = [
+    pub const TODAS: [Ferramenta; 18] = [
         Ferramenta::FolhaVerificacao,
         Ferramenta::Estratificacao,
         Ferramenta::Pareto,
@@ -61,6 +64,9 @@ impl Ferramenta {
         Ferramenta::CartaControle,
         Ferramenta::Capacidade,
         Ferramenta::Msa,
+        Ferramenta::MsaTipo1,
+        Ferramenta::MsaLinearidade,
+        Ferramenta::MsaAtributos,
         Ferramenta::Ishikawa,
         Ferramenta::CincoPorques,
         Ferramenta::Fmea,
@@ -101,6 +107,9 @@ impl Ferramenta {
             Ferramenta::CartaControle => "Carta de controle",
             Ferramenta::Capacidade => "Capacidade do processo",
             Ferramenta::Msa => "MSA (repetibilidade e reprodutibilidade)",
+            Ferramenta::MsaTipo1 => "MSA tipo 1 (viés, Cg e Cgk)",
+            Ferramenta::MsaLinearidade => "MSA linearidade e viés",
+            Ferramenta::MsaAtributos => "MSA por atributos (concordância e kappa)",
             Ferramenta::Ishikawa => "Ishikawa (causa e efeito)",
             Ferramenta::CincoPorques => "5 porquês",
             Ferramenta::Fmea => "FMEA",
@@ -131,6 +140,15 @@ impl Ferramenta {
             Ferramenta::Capacidade => "Cp, Cpk, Pp, Ppk e PPM contra a especificação.",
             Ferramenta::Msa => {
                 "Avalia o sistema de medição pelo estudo de R&R com peças, operadores e repetições."
+            }
+            Ferramenta::MsaTipo1 => {
+                "Mede a peça padrão várias vezes: viés, Cg e Cgk do instrumento contra a tolerância."
+            }
+            Ferramenta::MsaLinearidade => {
+                "Mede peças de referências diferentes: o viés muda ao longo da faixa?"
+            }
+            Ferramenta::MsaAtributos => {
+                "Concordância dos avaliadores consigo, entre si e com o padrão, com o kappa."
             }
             Ferramenta::Ishikawa => "Organiza as causas possíveis nos 6M.",
             Ferramenta::CincoPorques => "Desce do problema até a causa raiz pergunta a pergunta.",
@@ -180,6 +198,9 @@ impl Ferramenta {
             Ferramenta::Dispersao => &["X", "Y"],
             Ferramenta::CartaControle => &["Subgrupo", "Valor"],
             Ferramenta::Msa => &["Peça", "Operador", "Valor"],
+            Ferramenta::MsaTipo1 => &["Valor"],
+            Ferramenta::MsaLinearidade => &["Referência", "Valor"],
+            Ferramenta::MsaAtributos => &["Peça", "Avaliador", "Resposta", "Padrão"],
             Ferramenta::Fmea => &calculo::COLUNAS_FMEA,
             Ferramenta::Qfd => &calculo::COLUNAS_QFD,
             Ferramenta::Tolerancias => &calculo::COLUNAS_TOLERANCIAS,
@@ -384,9 +405,12 @@ pub struct Parametros {
     /// Regras de sinal da carta: `basicas`, `western`, `nelson`.
     #[serde(default)]
     pub regras: String,
-    /// Tolerância da MSA (LSE − LIE) para o %Tolerância.
+    /// Tolerância da MSA (LSE − LIE) para o %Tolerância, o Cg e o Cgk e a linearidade.
     #[serde(default)]
     pub tolerancia: Option<f64>,
+    /// MSA tipo 1: o valor de referência da peça padrão.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referencia: Option<f64>,
     /// Pareto: categorias abaixo deste percentual vão para "Outros" (0 = nenhuma).
     #[serde(default)]
     pub outros_abaixo: f64,
@@ -414,6 +438,7 @@ impl Default for Parametros {
             carta: String::new(),
             regras: String::new(),
             tolerancia: None,
+            referencia: None,
             outros_abaixo: 0.0,
             severidade_critica: 9,
         }

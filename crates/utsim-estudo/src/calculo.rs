@@ -27,6 +27,7 @@ use crate::Tabela;
 use crate::tabela::numero;
 use crate::{Aplicacao, Ferramenta, num};
 
+pub mod msa_estudos;
 pub mod projeto;
 
 pub use projeto::{
@@ -198,6 +199,9 @@ pub fn calcular(a: &Aplicacao, problema: &str) -> Resultado {
         Ferramenta::CartaControle => carta(a, &mut r),
         Ferramenta::Capacidade => capacidade(a, &mut r),
         Ferramenta::Msa => msa_rr(a, &mut r),
+        Ferramenta::MsaTipo1 => msa_estudos::tipo1(a, &mut r),
+        Ferramenta::MsaLinearidade => msa_estudos::linearidade(a, &mut r),
+        Ferramenta::MsaAtributos => msa_estudos::atributos(a, &mut r),
         Ferramenta::Ishikawa => ishikawa(a, problema, &mut r),
         Ferramenta::CincoPorques => porques(a, problema, &mut r),
         Ferramenta::Fmea => fmea(a, &mut r),

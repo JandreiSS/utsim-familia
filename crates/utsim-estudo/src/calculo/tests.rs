@@ -146,3 +146,60 @@ fn pareto_without_the_cost_column() {
     assert_eq!(r.graficos.len(), 1);
     assert!(r.avisos.is_empty());
 }
+
+#[test]
+fn the_other_msa_studies_judge_the_gauge() {
+    let e = estudo_demonstracao();
+    let r = |f: Ferramenta| {
+        let a = e.aplicacoes.iter().find(|a| a.ferramenta == f).unwrap();
+        calcular(a, &e.assunto.problema)
+    };
+    let kpi = |r: &Resultado, l: &str| {
+        r.indicadores
+            .iter()
+            .find(|k| k.label == l)
+            .map(|k| k.value.clone())
+            .unwrap_or_default()
+    };
+    // Type 1: a small bias, Cg and Cgk well above 1.33.
+    let t = r(Ferramenta::MsaTipo1);
+    let cg: f64 = kpi(&t, "Cg").replace(',', ".").parse().unwrap();
+    let cgk: f64 = kpi(&t, "Cgk").replace(',', ".").parse().unwrap();
+    assert!(cg > cgk && cgk > 1.33, "{cg} {cgk}");
+    assert!(
+        t.achados
+            .iter()
+            .any(|a| a.titulo == "Instrumento" && a.tom == Tone::Ok)
+    );
+    // Without the reference there is a warning, not a result.
+    let mut a = e
+        .aplicacoes
+        .iter()
+        .find(|a| a.ferramenta == Ferramenta::MsaTipo1)
+        .unwrap()
+        .clone();
+    a.parametros.referencia = None;
+    assert!(calcular(&a, "").avisos[0].contains("referência"));
+    // Linearity: the bias grows with the reference (slope 0.01).
+    let l = r(Ferramenta::MsaLinearidade);
+    let s: f64 = kpi(&l, "Inclinação").replace(',', ".").parse().unwrap();
+    assert!((s - 0.01).abs() < 0.003, "{s}");
+    assert!(
+        l.achados
+            .iter()
+            .any(|a| a.titulo == "Linearidade" && a.tom == Tone::Warn)
+    );
+    assert_eq!(l.quadros[0].linhas.len(), 5);
+    // Attributes: Caio disagrees with the standard.
+    let g = r(Ferramenta::MsaAtributos);
+    assert_eq!(kpi(&g, "Estudo"), "10 × 3 × 2");
+    let por = &g.quadros[0];
+    assert_eq!(por.linhas.len(), 3);
+    assert!(por.linhas[0][3].starts_with("100"), "{:?}", por.linhas);
+    assert!(!por.linhas[2][3].starts_with("100"), "{:?}", por.linhas);
+    assert!(
+        g.achados.iter().any(|a| a.texto.contains("Caio")),
+        "{:?}",
+        g.achados
+    );
+}
