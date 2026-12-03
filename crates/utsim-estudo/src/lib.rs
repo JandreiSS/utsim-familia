@@ -174,8 +174,9 @@ impl Ferramenta {
         )
     }
 
-    /// Se a ferramenta lê uma série de valores que pode vir de uma tag da gravação do
-    /// gêmeo digital (ver [`tabela_de_valores`]).
+    /// Se a ferramenta pode ler os dados da gravação do gêmeo digital: uma série de
+    /// valores de uma tag (ver [`tabela_de_valores`]), os pares de duas tags (dispersão) ou
+    /// uma tag por nó (estratificação).
     pub fn aceita_gemeo(self) -> bool {
         matches!(
             self,
@@ -183,6 +184,8 @@ impl Ferramenta {
                 | Ferramenta::Capacidade
                 | Ferramenta::CartaControle
                 | Ferramenta::MsaTipo1
+                | Ferramenta::Dispersao
+                | Ferramenta::Estratificacao
         )
     }
 
@@ -356,8 +359,10 @@ impl Origem {
                 ..
             } => {
                 let h: String = hash.chars().take(12).collect();
+                // Mais de uma tag (dispersão, estratificação) vêm separadas por vírgula.
+                let rotulo = if tag.contains(", ") { "tags" } else { "tag" };
                 format!(
-                    "Gêmeo digital: tag {tag}, sessão {sessao}, {leituras} {} (SHA-256 {h}…)",
+                    "Gêmeo digital: {rotulo} {tag}, sessão {sessao}, {leituras} {} (SHA-256 {h}…)",
                     if *leituras == 1 {
                         "leitura"
                     } else {

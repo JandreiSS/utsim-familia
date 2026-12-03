@@ -447,3 +447,16 @@ ferramentas-sessao_em_gravacao = La session enregistre encore : relisez pour imp
 ferramentas-cabecalho_titulo = Outils et études
 ferramentas-cabecalho = Chaque étude réunit des outils sur un sujet : un poste, un nœud du modèle ou un problème. Les données viennent d'un tableau saisi, d'un CSV, du modèle ou de l'enregistrement du jumeau, et l'étude produit un rapport PDF et HTML.
 postos-cabecalho = Les postes de travail de l'unité, les mêmes dans toutes les applications de la famille. Liez un poste à un modèle UTSim pour utiliser ses nœuds dans les études et les plans.
+
+# Gêmeo na dispersão (duas tags) e na estratificação (uma tag por nó)
+ferramentas-eixo_x = Axe X
+ferramentas-eixo_y = Axe Y
+ferramentas-dispersao_gemeo_dica = Chaque lecture de l'axe Y est associée à la dernière lecture de l'axe X jusqu'au même instant.
+ferramentas-estratos_gemeo_dica = Cochez une étiquette par nœud ; chaque nœud devient une strate (l'étiquette sans nœud devient une strate sous son propre nom).
+ferramentas-marque_duas_tags = Cochez au moins deux étiquettes.
+ferramentas-escolha_duas_tags_diferentes = Choisissez deux étiquettes différentes pour les axes.
+ferramentas-pares_antes_de_x = { $n ->
+    [one] 1 lecture de { $y } avant la première de { $x } a été écartée.
+   *[other] { $n } lectures de { $y } avant la première de { $x } ont été écartées.
+}
+ferramentas-sem_pares_no_gemeo = Aucune lecture de { $y } après la première de { $x } : il n'y a pas de paires.

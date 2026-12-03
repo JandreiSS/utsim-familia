@@ -256,6 +256,10 @@ pub struct TelaFerramentas {
     /// As tags da gravação lida: (caminho lido, resultado).
     tags_gemeo: Option<(String, Result<Vec<crate::gemeo::Tag>, String>)>,
     tag_gemeo: String,
+    /// A tag do eixo Y da dispersão (a do eixo X é `tag_gemeo`).
+    tag_gemeo_y: String,
+    /// As tags marcadas para a estratificação (uma por nó).
+    estratos_gemeo: Vec<String>,
     /// Arquivos do último relatório gravado.
     pub relatorios: Vec<PathBuf>,
     relatorio_estudo: bool,
@@ -304,6 +308,8 @@ impl TelaFerramentas {
             gravacao: String::new(),
             tags_gemeo: None,
             tag_gemeo: String::new(),
+            tag_gemeo_y: String::new(),
+            estratos_gemeo: Vec::new(),
             relatorios: Vec::new(),
             relatorio_estudo: false,
             desmarcadas: Vec::new(),
@@ -1382,8 +1388,39 @@ impl TelaFerramentas {
 
     /// Troca a tabela da aplicação pelos valores da tag escolhida.
     pub fn puxar_gemeo(&mut self, s: &mut Sessao, a: &mut Aplicacao, tag: &str) -> bool {
-        match crate::gemeo::puxar(&self.gravacao, tag, a.ferramenta, a.parametros.subgrupo) {
+        let r = crate::gemeo::puxar(&self.gravacao, tag, a.ferramenta, a.parametros.subgrupo);
+        self.aplicar_gemeo(s, a, r)
+    }
+
+    /// Dispersão: troca a tabela pelos pares das duas tags (`x` no eixo X, `y` no Y).
+    pub fn puxar_gemeo_par(&mut self, s: &mut Sessao, a: &mut Aplicacao, x: &str, y: &str) -> bool {
+        let r = crate::gemeo::puxar_par(&self.gravacao, x, y);
+        self.aplicar_gemeo(s, a, r)
+    }
+
+    /// Estratificação: troca a tabela pelas leituras das tags marcadas, uma por nó.
+    pub fn puxar_gemeo_estratos(
+        &mut self,
+        s: &mut Sessao,
+        a: &mut Aplicacao,
+        tags: &[String],
+    ) -> bool {
+        let r = crate::gemeo::puxar_estratos(&self.gravacao, tags);
+        self.aplicar_gemeo(s, a, r)
+    }
+
+    fn aplicar_gemeo(
+        &mut self,
+        s: &mut Sessao,
+        a: &mut Aplicacao,
+        r: Result<(utsim_estudo::Tabela, utsim_estudo::Origem, Vec<String>), String>,
+    ) -> bool {
+        match r {
             Ok((t, o, avisos)) => {
+                let tag = match &o {
+                    utsim_estudo::Origem::Gemeo { tag, .. } => tag.clone(),
+                    _ => String::new(),
+                };
                 a.tabela = t;
                 a.origem = o;
                 a.parametros.colunas.clear();
@@ -1410,6 +1447,8 @@ impl TelaFerramentas {
     ) {
         egui::CollapsingHeader::new(tx("ferramentas-puxar_da_gravacao_do_gemeo"))
             .id_salt(("gemeo", a.id.clone()))
+            // Com a gravação já escolhida (o app põe a do projeto), a seção vem aberta.
+            .default_open(!self.gravacao.trim().is_empty())
             .show(ui, |ui| {
                 let largura = (ui.available_width() - 110.0).max(160.0);
                 utsim_ui_tema::arquivos::campo(
@@ -1457,30 +1496,107 @@ impl TelaFerramentas {
                 if !ordem.iter().any(|t| t.tag == self.tag_gemeo) {
                     self.tag_gemeo = ordem[0].tag.clone();
                 }
-                ui.horizontal(|ui| {
-                    ui.label(tx("ferramentas-tag"));
-                    egui::ComboBox::from_id_salt(("tag_gemeo", a.id.clone()))
-                        .selected_text(self.tag_gemeo.clone())
-                        .width(240.0)
-                        .show_ui(ui, |ui| {
-                            for t in &ordem {
-                                let mut rotulo = fx(
-                                    "ferramentas-tag_leituras",
-                                    &[("tag", vx(&t.tag)), ("n", vx(&t.n))],
-                                );
-                                if let Some(o) = &t.objeto {
-                                    rotulo.push_str(&format!(" · {o}"));
+                let rotulo = |t: &crate::gemeo::Tag| {
+                    let mut r = fx(
+                        "ferramentas-tag_leituras",
+                        &[("tag", vx(&t.tag)), ("n", vx(&t.n))],
+                    );
+                    if let Some(o) = &t.objeto {
+                        r.push_str(&format!(" · {o}"));
+                    }
+                    r
+                };
+                let escolher = |ui: &mut egui::Ui, id: &str, rot: &str, alvo: &mut String| {
+                    ui.horizontal(|ui| {
+                        ui.label(rot);
+                        egui::ComboBox::from_id_salt((id, a.id.clone()))
+                            .selected_text(alvo.clone())
+                            .width(240.0)
+                            .show_ui(ui, |ui| {
+                                for t in &ordem {
+                                    ui.selectable_value(alvo, t.tag.clone(), rotulo(t));
                                 }
-                                ui.selectable_value(&mut self.tag_gemeo, t.tag.clone(), rotulo);
+                            });
+                    });
+                };
+                match a.ferramenta {
+                    Ferramenta::Dispersao => {
+                        // O eixo Y começa numa tag diferente da do eixo X.
+                        if !ordem.iter().any(|t| t.tag == self.tag_gemeo_y)
+                            || (self.tag_gemeo_y == self.tag_gemeo && ordem.len() > 1)
+                        {
+                            self.tag_gemeo_y = ordem
+                                .iter()
+                                .find(|t| t.tag != self.tag_gemeo)
+                                .map_or(String::new(), |t| t.tag.clone());
+                        }
+                        escolher(
+                            ui,
+                            "tag_gemeo",
+                            tx("ferramentas-eixo_x"),
+                            &mut self.tag_gemeo,
+                        );
+                        escolher(
+                            ui,
+                            "tag_gemeo_y",
+                            tx("ferramentas-eixo_y"),
+                            &mut self.tag_gemeo_y,
+                        );
+                        ui.weak(tx("ferramentas-dispersao_gemeo_dica"));
+                        let pode = self.tag_gemeo != self.tag_gemeo_y;
+                        if ui
+                            .add_enabled(
+                                pode,
+                                egui::Button::new(tx("ferramentas-preencher_com_a_gravacao")),
+                            )
+                            .clicked()
+                        {
+                            let (x, y) = (self.tag_gemeo.clone(), self.tag_gemeo_y.clone());
+                            self.puxar_gemeo_par(s, a, &x, &y);
+                        }
+                    }
+                    Ferramenta::Estratificacao => {
+                        self.estratos_gemeo
+                            .retain(|e| ordem.iter().any(|t| t.tag == *e));
+                        ui.weak(tx("ferramentas-estratos_gemeo_dica"));
+                        for t in &ordem {
+                            let mut marcada = self.estratos_gemeo.contains(&t.tag);
+                            if ui.checkbox(&mut marcada, rotulo(t)).changed() {
+                                if marcada {
+                                    self.estratos_gemeo.push(t.tag.clone());
+                                } else {
+                                    self.estratos_gemeo.retain(|e| *e != t.tag);
+                                }
                             }
-                        });
-                });
-                if ui
-                    .button(tx("ferramentas-preencher_com_a_gravacao"))
-                    .clicked()
-                {
-                    let tag = self.tag_gemeo.clone();
-                    self.puxar_gemeo(s, a, &tag);
+                        }
+                        let pode = self.estratos_gemeo.len() >= 2;
+                        if ui
+                            .add_enabled(
+                                pode,
+                                egui::Button::new(tx("ferramentas-preencher_com_a_gravacao")),
+                            )
+                            .on_disabled_hover_text(tx("ferramentas-marque_duas_tags"))
+                            .clicked()
+                        {
+                            // Na ordem da lista, para os estratos saírem sempre iguais.
+                            let tags: Vec<String> = ordem
+                                .iter()
+                                .filter(|t| self.estratos_gemeo.contains(&t.tag))
+                                .map(|t| t.tag.clone())
+                                .collect();
+                            self.puxar_gemeo_estratos(s, a, &tags);
+                        }
+                    }
+                    _ => {
+                        escolher(ui, "tag_gemeo", tx("ferramentas-tag"), &mut self.tag_gemeo);
+                        if ui
+                            .button(tx("ferramentas-preencher_com_a_gravacao"))
+                            .clicked()
+                        {
+                            let tag = self.tag_gemeo.clone();
+                            self.puxar_gemeo(s, a, &tag);
+                        }
+                    }
                 }
                 ui.weak(tx("ferramentas-a_tabela_atual_e_trocada_gemeo"));
             });

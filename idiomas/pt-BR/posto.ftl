@@ -445,3 +445,16 @@ ferramentas-sessao_em_gravacao = A sessão ainda está gravando: leia de novo pa
 ferramentas-cabecalho_titulo = Ferramentas e estudos
 ferramentas-cabecalho = Cada estudo reúne ferramentas sobre um assunto: um posto, um nó do modelo ou um problema. Os dados vêm de tabela digitada, CSV, do modelo ou da gravação do gêmeo, e o estudo gera relatório em PDF e HTML.
 postos-cabecalho = Os postos de trabalho da unidade, os mesmos em todos os apps da família. Ligue um posto a um modelo do UTSim para usar os nós dele nos estudos e nos planos.
+
+# Gêmeo na dispersão (duas tags) e na estratificação (uma tag por nó)
+ferramentas-eixo_x = Eixo X
+ferramentas-eixo_y = Eixo Y
+ferramentas-dispersao_gemeo_dica = Cada leitura do eixo Y faz par com a última leitura do eixo X até o mesmo instante.
+ferramentas-estratos_gemeo_dica = Marque uma tag por nó; cada nó vira um estrato (a tag sem nó vira estrato com o próprio nome).
+ferramentas-marque_duas_tags = Marque ao menos duas tags.
+ferramentas-escolha_duas_tags_diferentes = Escolha duas tags diferentes para os eixos.
+ferramentas-pares_antes_de_x = { $n ->
+    [one] 1 leitura de { $y } antes da primeira de { $x } ficou de fora.
+   *[other] { $n } leituras de { $y } antes da primeira de { $x } ficaram de fora.
+}
+ferramentas-sem_pares_no_gemeo = Nenhuma leitura de { $y } depois da primeira de { $x }: não há pares.

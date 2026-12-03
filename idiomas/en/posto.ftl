@@ -445,3 +445,16 @@ ferramentas-sessao_em_gravacao = The session is still recording: read again to b
 ferramentas-cabecalho_titulo = Tools and studies
 ferramentas-cabecalho = Each study gathers tools about one subject: a workstation, a model node or a problem. Data come from a typed table, CSV, the model or the twin recording, and the study produces a PDF and HTML report.
 postos-cabecalho = The workstations of the unit, the same in every app of the family. Link a workstation to a UTSim model to use its nodes in studies and plans.
+
+# Gêmeo na dispersão (duas tags) e na estratificação (uma tag por nó)
+ferramentas-eixo_x = X axis
+ferramentas-eixo_y = Y axis
+ferramentas-dispersao_gemeo_dica = Each Y-axis reading is paired with the latest X-axis reading up to the same instant.
+ferramentas-estratos_gemeo_dica = Tick one tag per node; each node becomes a stratum (a tag without a node becomes a stratum under its own name).
+ferramentas-marque_duas_tags = Tick at least two tags.
+ferramentas-escolha_duas_tags_diferentes = Choose two different tags for the axes.
+ferramentas-pares_antes_de_x = { $n ->
+    [one] 1 reading of { $y } before the first of { $x } was left out.
+   *[other] { $n } readings of { $y } before the first of { $x } were left out.
+}
+ferramentas-sem_pares_no_gemeo = No reading of { $y } after the first of { $x }: there are no pairs.

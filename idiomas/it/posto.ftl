@@ -447,3 +447,16 @@ ferramentas-sessao_em_gravacao = La sessione sta ancora registrando: rileggi per
 ferramentas-cabecalho_titulo = Strumenti e studi
 ferramentas-cabecalho = Ogni studio riunisce strumenti su un argomento: una postazione, un nodo del modello o un problema. I dati vengono da una tabella inserita, CSV, dal modello o dalla registrazione del gemello, e lo studio produce un rapporto PDF e HTML.
 postos-cabecalho = Le postazioni di lavoro dell'unità, le stesse in tutte le app della famiglia. Collega una postazione a un modello UTSim per usarne i nodi negli studi e nei piani.
+
+# Gêmeo na dispersão (duas tags) e na estratificação (uma tag por nó)
+ferramentas-eixo_x = Asse X
+ferramentas-eixo_y = Asse Y
+ferramentas-dispersao_gemeo_dica = Ogni lettura dell'asse Y si accoppia con l'ultima lettura dell'asse X fino allo stesso istante.
+ferramentas-estratos_gemeo_dica = Spunta un tag per nodo; ogni nodo diventa uno strato (il tag senza nodo diventa strato con il proprio nome).
+ferramentas-marque_duas_tags = Spunta almeno due tag.
+ferramentas-escolha_duas_tags_diferentes = Scegli due tag diversi per gli assi.
+ferramentas-pares_antes_de_x = { $n ->
+    [one] 1 lettura di { $y } prima della prima di { $x } è stata esclusa.
+   *[other] { $n } letture di { $y } prima della prima di { $x } sono state escluse.
+}
+ferramentas-sem_pares_no_gemeo = Nessuna lettura di { $y } dopo la prima di { $x }: non ci sono coppie.
