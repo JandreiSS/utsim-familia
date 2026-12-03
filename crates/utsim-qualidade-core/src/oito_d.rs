@@ -115,6 +115,43 @@ pub struct Verificacao {
     pub confirmada: bool,
     #[serde(default)]
     pub nota: String,
+    /// Checked on the control chart: the characteristic and its node (empty: without node),
+    /// as the frozen limits of the unit name them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub caracteristica: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub objeto: String,
+    /// `AAAA-MM-DD` from which the action is in effect: measurements before it are the
+    /// "before", from it on the "after".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub desde: String,
+    /// The last before/after comparison on the control chart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cep: Option<ComparacaoCep>,
+}
+
+/// Before/after comparison of a characteristic on the control chart, with the same frozen
+/// limits on both sides (phase II).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ComparacaoCep {
+    pub subgrupos_antes: usize,
+    pub subgrupos_depois: usize,
+    pub media_antes: f64,
+    pub media_depois: f64,
+    /// Subgroups with a signal of any rule (on any panel of the chart).
+    pub sinais_antes: usize,
+    pub sinais_depois: usize,
+    /// Cpk against the specification of the control plan, when it has LIE or LSE.
+    #[serde(default)]
+    pub cpk_antes: Option<f64>,
+    #[serde(default)]
+    pub cpk_depois: Option<f64>,
+    /// When the limits used were frozen.
+    #[serde(default)]
+    pub limites_de: String,
+    /// `AAAA-MM-DD` of the comparison.
+    #[serde(default)]
+    pub conferido_em: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -366,6 +403,32 @@ mod tests {
     }
 
     #[test]
+    fn chart_check_is_optional_in_the_file() {
+        // A check written before the chart fields reads the same, and empty fields stay out.
+        let v: Verificacao = serde_json::from_str(
+            r#"{"metodo":"carta","indicador":"refugo","antes":3.0,"depois":0.5,"confirmada":true}"#,
+        )
+        .unwrap();
+        assert!(v.cep.is_none() && v.caracteristica.is_empty());
+        let j = serde_json::to_string(&v).unwrap();
+        assert!(!j.contains("cep") && !j.contains("desde"), "{j}");
+        let v = Verificacao {
+            caracteristica: "diametro".into(),
+            objeto: "torno".into(),
+            desde: "2026-11-20".into(),
+            cep: Some(ComparacaoCep {
+                subgrupos_antes: 10,
+                subgrupos_depois: 8,
+                cpk_depois: Some(1.6),
+                ..ComparacaoCep::default()
+            }),
+            ..v
+        };
+        let j = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<Verificacao>(&j).unwrap(), v);
+    }
+
+    #[test]
     fn disciplines_advance_in_order() {
         let mut d = exemplo();
         assert_eq!(&d.completas()[..4], &[true, true, true, true]);
@@ -385,7 +448,7 @@ mod tests {
                 antes: 0.03,
                 depois: 0.002,
                 confirmada: true,
-                nota: String::new(),
+                ..Verificacao::default()
             }),
         });
         d.prevencao = Prevencao {
