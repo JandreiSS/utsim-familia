@@ -719,6 +719,12 @@ impl TelaFerramentas {
         let agora = ui.ctx().input(|i| i.time);
         self.resolver_pedido(s);
         self.sondar_puxar(ui.ctx(), s, agora);
+        utsim_ui_tema::cabecalho::tela(
+            ui,
+            tx("ferramentas-cabecalho_titulo"),
+            tx("ferramentas-cabecalho"),
+            None,
+        );
         self.faixa_pendentes(ui, s);
         let h = ui.available_height();
         ui.horizontal_top(|ui| {

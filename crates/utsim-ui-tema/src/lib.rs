@@ -376,6 +376,7 @@ pub mod abertura;
 pub mod navegacao;
 
 pub mod arquivos;
+pub mod cabecalho;
 pub mod documento;
 pub mod texto;
 

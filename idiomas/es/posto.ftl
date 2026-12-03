@@ -440,3 +440,8 @@ ferramentas-leituras_do_gemeo_fora = { $n ->
    *[other] { $n } lecturas malas, inciertas o sin número quedaron fuera.
 }
 ferramentas-sessao_em_gravacao = La sesión aún está grabando: lea de nuevo para traer las lecturas nuevas.
+
+# Cabeçalho comum das telas Ferramentas e Postos (utsim_ui_tema::cabecalho)
+ferramentas-cabecalho_titulo = Herramientas y estudios
+ferramentas-cabecalho = Cada estudio reúne herramientas sobre un asunto: un puesto, un nodo del modelo o un problema. Los datos vienen de una tabla cargada, CSV, del modelo o de la grabación del gemelo, y el estudio genera un informe en PDF y HTML.
+postos-cabecalho = Los puestos de trabajo de la unidad, los mismos en todas las apps de la familia. Vincule un puesto a un modelo de UTSim para usar sus nodos en los estudios y los planes.

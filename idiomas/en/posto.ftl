@@ -440,3 +440,8 @@ ferramentas-leituras_do_gemeo_fora = { $n ->
    *[other] { $n } bad, uncertain or non-numeric readings were left out.
 }
 ferramentas-sessao_em_gravacao = The session is still recording: read again to bring the new readings.
+
+# Cabeçalho comum das telas Ferramentas e Postos (utsim_ui_tema::cabecalho)
+ferramentas-cabecalho_titulo = Tools and studies
+ferramentas-cabecalho = Each study gathers tools about one subject: a workstation, a model node or a problem. Data come from a typed table, CSV, the model or the twin recording, and the study produces a PDF and HTML report.
+postos-cabecalho = The workstations of the unit, the same in every app of the family. Link a workstation to a UTSim model to use its nodes in studies and plans.

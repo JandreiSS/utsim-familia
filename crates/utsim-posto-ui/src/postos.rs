@@ -79,7 +79,12 @@ impl TelaPostos {
             ui.label(tx("postos-abra_uma_unidade_na_tela"));
             return;
         }
-        ui.heading(tx("postos-postos_de_trabalho"));
+        utsim_ui_tema::cabecalho::tela(
+            ui,
+            tx("postos-postos_de_trabalho"),
+            tx("postos-cabecalho"),
+            None,
+        );
         ui.horizontal(|ui| {
             if ui.button(tx("postos-atualizar")).clicked() {
                 let n = s.atualizar();
