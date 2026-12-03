@@ -25,6 +25,7 @@
   - [Pessoas: fadiga, aprendizado e habilidades](pessoas.md)
   - [Ponte rolante](ponte-rolante.md)
 - [Esteiras e porta-paletes](esteiras-e-porta-paletes.md)
+  - [Desenho por nós (esteiras e corredores)](desenho-por-nos.md)
 - [Defeitos, inspeção e retrabalho](defeitos-e-inspecao.md)
 - [Quebras e turnos](quebras-e-turnos.md)
   - [Manutenção de máquinas e OEE](manutencao.md)

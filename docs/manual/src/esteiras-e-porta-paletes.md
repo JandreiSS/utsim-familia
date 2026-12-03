@@ -107,7 +107,7 @@ Nos roletes livres, a peça desce pela inclinação, e os roletes de freio a seg
 
 #### Desenhar no UTSim 3D
 
-No Editar, o grupo Mover da Biblioteca tem três ferramentas: "Esteira desenhada", "Esteira com canaletas" e "Caminho no piso" (um corredor de pedestres com rampas e curvas).
+No Editar, o grupo Mover da Biblioteca tem três ferramentas: "Esteira desenhada", "Esteira com canaletas" e "Corredor desenhado" (um corredor de pedestres com rampas e curvas). O capítulo [Desenho por nós](desenho-por-nos.md) reúne o encaixe, as curvas, os desvios e as edições por trecho; o resumo abaixo fica como referência.
 
 - **Desenhar:** cada clique no chão põe um nó. O nó encaixa numa porta (a ponta de uma esteira, na altura dela, o meio de cada face de um objeto, para a esteira acabar na face da máquina, ou o centro dele), num nó de outro trajeto, na linha de um caminho, na direção do trecho anterior (até 6° dela, para seguir reto sem quebrar a linha, também ao continuar do fim de outra esteira), de 15 em 15° a partir do nó anterior ou na grade. Enquanto se desenha, o trecho mostra o comprimento, a inclinação e o total, em vermelho quando passa do limite.
 - **Altura e curva:** PageUp e PageDown sobem e descem o próximo nó 10 cm (com Shift, 1 cm). A esteira começa a 0,8 m, e o caminho no piso. `[` e `]` mudam o raio da próxima curva.
