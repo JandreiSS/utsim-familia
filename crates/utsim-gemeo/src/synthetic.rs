@@ -37,7 +37,10 @@ pub fn record(
             .tags
             .iter()
             .map(|r| {
-                if r.measure == Measure::Position {
+                if matches!(
+                    r.measure,
+                    Measure::Position | Measure::Scrap | Measure::Rework
+                ) {
                     return Ok(None);
                 }
                 status
@@ -85,7 +88,7 @@ pub fn record(
                     });
                     Value::Num(total as f64)
                 }
-                Measure::Position => continue,
+                Measure::Position | Measure::Scrap | Measure::Rework => continue,
             };
             if last[rule].as_ref() == Some(&value) {
                 continue;

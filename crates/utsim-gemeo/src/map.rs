@@ -202,7 +202,7 @@ fn convert(r: &TagMap, f: &mut Filter, obs: &Observation) -> Result<EventKind, S
     let v = extract(r, &obs.value).ok_or(Skip::NotANumber)?;
     let scaled = |x: f64| x * r.scale * r.unit_factor() + r.offset;
     match r.measure {
-        Measure::Inputs | Measure::Outputs => {
+        Measure::Inputs | Measure::Outputs | Measure::Scrap | Measure::Rework => {
             let x = scaled(v.as_f64().ok_or(Skip::NotANumber)?);
             if !in_range(r, x) {
                 return Err(Skip::OutOfRange);

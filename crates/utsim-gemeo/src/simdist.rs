@@ -161,7 +161,7 @@ fn one_replication(
                         debounce: 0.0,
                     }
                 }
-                Measure::Position => continue,
+                Measure::Position | Measure::Scrap | Measure::Rework => continue,
             };
             acc.apply(&Event {
                 t,

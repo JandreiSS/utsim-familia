@@ -243,6 +243,12 @@ impl Accumulator {
     /// Applies an event (at its time; events must come in time order).
     pub fn apply(&mut self, e: &Event) {
         self.advance(e.t);
+        if let EventKind::Count { measure, .. } = &e.kind
+            && !measure.in_shadow()
+        {
+            // Scrap and rework counts are for quality, not for the shadow.
+            return;
+        }
         let t = e.t.max(self.now);
         let ws = self.win_start;
         let tr = self.objects.entry(e.object.clone()).or_default();

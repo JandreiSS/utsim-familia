@@ -70,6 +70,12 @@ pub enum Measure {
     /// Position of a mobile resource.
     #[serde(alias = "Posicao")]
     Position,
+    /// Count of items scrapped at the object (for quality; the shadow ignores it).
+    #[serde(alias = "Refugo")]
+    Scrap,
+    /// Count of items sent to rework at the object (for quality; the shadow ignores it).
+    #[serde(alias = "Retrabalho")]
+    Rework,
 }
 
 impl Measure {
@@ -80,7 +86,25 @@ impl Measure {
             Measure::State => "estado",
             Measure::Content => "conteúdo",
             Measure::Position => "posição",
+            Measure::Scrap => "refugo",
+            Measure::Rework => "retrabalho",
         }
+    }
+
+    /// A counter of items (inputs, outputs, scrap, rework).
+    pub fn is_count(self) -> bool {
+        matches!(
+            self,
+            Measure::Inputs | Measure::Outputs | Measure::Scrap | Measure::Rework
+        )
+    }
+
+    /// Read by the shadow (scrap, rework and positions are not).
+    pub fn in_shadow(self) -> bool {
+        matches!(
+            self,
+            Measure::Inputs | Measure::Outputs | Measure::State | Measure::Content
+        )
     }
 }
 
@@ -328,12 +352,13 @@ impl Mapping {
         }
     }
 
-    /// `(object, measure)` pairs mapped (positions left out): the KPIs come from them.
+    /// `(object, measure)` pairs mapped (positions, scrap and rework left out): the KPIs
+    /// come from them.
     pub fn measures(&self) -> Vec<(String, Measure)> {
         let mut v: Vec<(String, Measure)> = self
             .tags
             .iter()
-            .filter(|r| r.measure != Measure::Position)
+            .filter(|r| r.measure.in_shadow())
             .map(|r| (r.object.clone(), r.measure))
             .collect();
         v.sort();

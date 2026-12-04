@@ -113,6 +113,12 @@ Cada regra liga um tag de uma conexão a uma **medida** de um objeto do modelo:
 | `State` (`Estado`) | código de estado | utilização e tempo quebrado por janela |
 | `Content` (`Conteudo`) | quantidade no objeto | conteúdo médio (WIP) por janela |
 | `Position` (`Posicao`) | posição `[x, y, z]`, `{"x":…, "y":…}` ou um eixo por tag (`axis: X`) | só o estado observado |
+| `Scrap` (`Refugo`) | contador de peças refugadas no objeto | nada (lido pelo UTSim Qualidade) |
+| `Rework` (`Retrabalho`) | contador de peças mandadas ao retrabalho no objeto | nada (lido pelo UTSim Qualidade) |
+
+`Scrap` e `Rework` são contadores como `Outputs` (com `counter`, `rollover` e `scale`), mas a
+sombra não os usa: servem à produção de cada nó por dia (`utsim_gemeo::production`), em que
+as peças produzidas são as `Outputs` do nó. O dia é a data (UTC) do relógio da leitura.
 
 Conversão: o valor usado é `bruto × scale × unidade + offset`. `unit` aceita `m`, `cm`,
 `mm` e `km` para posições (convertidas para metros) e `un` para contagens.

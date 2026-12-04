@@ -19,6 +19,8 @@
 //! - [`real`]: the windows of a recording, as the twin computed them in the session;
 //! - [`simdist`]: the same KPIs from replications of the model, read like a sensor would
 //!   read it and cut in the same windows;
+//! - [`production`]: the items each object produced, scrapped and sent to rework, by day
+//!   (the counters `Outputs`, `Scrap` and `Rework`), for the quality apps;
 //! - [`panel`]: the report of a running twin (closed windows, what the model expects,
 //!   alerts), as its local panel serves it;
 //! - [`validation`]: real against simulated for one KPI (difference of the means with
@@ -34,6 +36,7 @@ pub mod config;
 pub mod map;
 pub mod obs;
 pub mod panel;
+pub mod production;
 pub mod real;
 pub mod record;
 pub mod shadow;
@@ -42,6 +45,7 @@ pub mod synthetic;
 pub mod validation;
 
 pub use config::{Mapping, model_hash};
+pub use production::{DayCount, production};
 pub use real::{Real, replay};
 pub use record::Recording;
 
