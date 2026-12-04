@@ -8,6 +8,8 @@ rust-version.workspace = true
 [dependencies]
 utsim-core.workspace = true
 utsim-model.workspace = true
+# The unit folder and its work stations (what a node has in the unit).
+utsim-posto.workspace = true
 utsim-quality.workspace = true
 utsim-stats.workspace = true
 utsim-ferramentas.workspace = true
