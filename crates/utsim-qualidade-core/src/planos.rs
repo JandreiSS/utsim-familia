@@ -39,6 +39,10 @@ pub struct LinhaControle {
     pub sigma_medicao: Option<f64>,
     #[serde(default)]
     pub frequencia: String,
+    /// How often the control is due, in hours, so an app can tell when it is late (out of
+    /// the file when not set; `frequencia` stays the text for people).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intervalo_horas: Option<f64>,
     #[serde(default)]
     pub tamanho_amostra: u32,
     /// Control chart used (`imr`, `xbarr`, `p`...), as `utsim qualidade carta` names them.
@@ -199,6 +203,21 @@ mod tests {
 #[cfg(test)]
 mod testes_cartas {
     use super::*;
+
+    #[test]
+    fn the_interval_stays_out_of_the_file_when_not_set() {
+        let mut l = LinhaControle {
+            caracteristica: "d".into(),
+            ..LinhaControle::default()
+        };
+        let j = serde_json::to_value(&l).unwrap();
+        assert!(j.get("intervalo_horas").is_none());
+        l.intervalo_horas = Some(2.0);
+        let j = serde_json::to_string(&l).unwrap();
+        assert!(j.contains("\"intervalo_horas\":2.0"), "{j}");
+        let lido: LinhaControle = serde_json::from_str(r#"{"caracteristica":"d"}"#).unwrap();
+        assert_eq!(lido.intervalo_horas, None);
+    }
 
     #[test]
     fn every_chart_of_the_list_is_read_by_the_charts() {
