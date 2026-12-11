@@ -113,6 +113,10 @@ pub struct NaoConformidade {
     /// Lot or production order (the received lot, for a supplier).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lote: String,
+    /// Who was operating when the nonconformity was made (out of the file when empty), so
+    /// an app can tell whether that person was qualified for the station.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub operador: String,
 }
 
 fn e_zero(n: &u32) -> bool {
@@ -221,7 +225,14 @@ mod tests {
             ..NaoConformidade::default()
         };
         let v = serde_json::to_value(&n).unwrap();
-        for k in ["responsavel", "prazo", "cliente", "dias_resposta", "lote"] {
+        for k in [
+            "responsavel",
+            "prazo",
+            "cliente",
+            "dias_resposta",
+            "lote",
+            "operador",
+        ] {
             assert!(v.get(k).is_none(), "{k}");
         }
         assert_eq!(v["disposicao"], "pendente");
