@@ -157,7 +157,7 @@ ferramentas-minimos_quadrados = moindres carrés
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = L'unité est un dossier ordinaire de l'ordinateur (une usine, un secteur ou un laboratoire). Tout ce que vous enregistrez ici reste à l'intérieur. Pour travailler en équipe, placez le dossier dans un dossier synchronisé de Google Drive : Qualidade, Segurança do Trabalho et Estatística ouvrent la même unité, et chacun voit ce que les autres ont enregistré.
+inicial-a_unidade_e_uma_pasta = L'unité est un dossier ordinaire de l'ordinateur (une usine, un secteur ou un laboratoire). Tout ce que vous enregistrez ici reste à l'intérieur. Pour travailler en équipe, placez le dossier dans un dossier synchronisé de Google Drive : les programmes UTSim de qualité, de sécurité au travail et de statistique ouvrent la même unité, et chacun voit ce que les autres ont enregistré.
 inicial-escreva_seu_nome_acima_primeiro = Écrivez d'abord votre nom ci-dessus : il signe ce que vous enregistrez.
 inicial-abra_ou_crie_uma_unidade = Ouvrez ou créez d'abord une unité : le modèle lui est lié.
 inicial-continuar_em = Continuer dans « { $n } »

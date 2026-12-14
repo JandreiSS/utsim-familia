@@ -155,7 +155,7 @@ ferramentas-minimos_quadrados = mínimos quadrados
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = A unidade é uma pasta comum do computador (uma fábrica, um setor ou um laboratório). Tudo o que você grava aqui fica dentro dela. Para trabalhar em equipe, deixe a pasta numa pasta sincronizada do Google Drive: o Qualidade, o Segurança do Trabalho e o Estatística abrem a mesma unidade, e cada um vê o que os outros gravaram.
+inicial-a_unidade_e_uma_pasta = A unidade é uma pasta comum do computador (uma fábrica, um setor ou um laboratório). Tudo o que você grava aqui fica dentro dela. Para trabalhar em equipe, deixe a pasta numa pasta sincronizada do Google Drive: os programas UTSim de qualidade, de segurança do trabalho e de estatística abrem a mesma unidade, e cada um vê o que os outros gravaram.
 inicial-escreva_seu_nome_acima_primeiro = Escreva seu nome acima primeiro: ele assina o que você grava.
 inicial-abra_ou_crie_uma_unidade = Abra ou crie uma unidade primeiro: o modelo fica ligado a ela.
 inicial-continuar_em = Continuar em "{ $n }"

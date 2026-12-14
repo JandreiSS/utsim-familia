@@ -155,7 +155,7 @@ ferramentas-minimos_quadrados = mínimos cuadrados
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = La unidad es una carpeta común del equipo (una fábrica, un sector o un laboratorio). Todo lo que guarda aquí queda dentro de ella. Para trabajar en equipo, deje la carpeta dentro de una carpeta sincronizada de Google Drive: Qualidade, Segurança do Trabalho y Estatística abren la misma unidad, y cada uno ve lo que guardaron los demás.
+inicial-a_unidade_e_uma_pasta = La unidad es una carpeta común del equipo (una fábrica, un sector o un laboratorio). Todo lo que guarda aquí queda dentro de ella. Para trabajar en equipo, deje la carpeta dentro de una carpeta sincronizada de Google Drive: los programas UTSim de calidad, de seguridad laboral y de estadística abren la misma unidad, y cada uno ve lo que guardaron los demás.
 inicial-escreva_seu_nome_acima_primeiro = Escriba primero su nombre arriba: firma lo que usted guarda.
 inicial-abra_ou_crie_uma_unidade = Abra o cree primero una unidad: el modelo queda vinculado a ella.
 inicial-continuar_em = Continuar en "{ $n }"

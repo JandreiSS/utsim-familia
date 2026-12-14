@@ -157,7 +157,7 @@ ferramentas-minimos_quadrados = minimi quadrati
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = L'unità è una normale cartella del computer (una fabbrica, un settore o un laboratorio). Tutto ciò che salvi qui resta al suo interno. Per lavorare in team, tieni la cartella in una cartella sincronizzata di Google Drive: Qualidade, Segurança do Trabalho e Estatística aprono la stessa unità, e ognuno vede ciò che gli altri hanno salvato.
+inicial-a_unidade_e_uma_pasta = L'unità è una normale cartella del computer (una fabbrica, un settore o un laboratorio). Tutto ciò che salvi qui resta al suo interno. Per lavorare in team, tieni la cartella in una cartella sincronizzata di Google Drive: i programmi UTSim di qualità, di sicurezza sul lavoro e di statistica aprono la stessa unità, e ognuno vede ciò che gli altri hanno salvato.
 inicial-escreva_seu_nome_acima_primeiro = Scrivi prima il tuo nome qui sopra: firma ciò che salvi.
 inicial-abra_ou_crie_uma_unidade = Apri o crea prima un'unità: il modello è collegato ad essa.
 inicial-continuar_em = Continua in "{ $n }"

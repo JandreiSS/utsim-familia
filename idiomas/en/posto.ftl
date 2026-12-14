@@ -155,7 +155,7 @@ ferramentas-minimos_quadrados = least squares
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = The unit is an ordinary folder on the computer (a factory, a sector or a laboratory). Everything you save here stays inside it. To work as a team, keep the folder inside a synced Google Drive folder: Qualidade, Segurança do Trabalho and Estatística open the same unit, and each one sees what the others saved.
+inicial-a_unidade_e_uma_pasta = The unit is an ordinary folder on the computer (a factory, a sector or a laboratory). Everything you save here stays inside it. To work as a team, keep the folder inside a synced Google Drive folder: the UTSim programs for quality, occupational safety and statistics open the same unit, and each one sees what the others saved.
 inicial-escreva_seu_nome_acima_primeiro = Type your name above first: it signs what you save.
 inicial-abra_ou_crie_uma_unidade = Open or create a unit first: the model is tied to it.
 inicial-continuar_em = Continue in "{ $n }"

@@ -6,6 +6,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Corrigido
+- Família 0.25.2 (textos do `utsim-posto-ui`): na abertura dos apps de unidade, a frase sobre trabalhar em equipe citava os apps pelos nomes em português dentro das outras línguas ("Qualidade, Segurança do Trabalho et Estatística ouvrent…"); agora diz "os programas UTSim de qualidade, de segurança do trabalho e de estatística", traduzido nas cinco línguas. Só texto (por isso 0.25.2).
+
 ### Novo
 - Família 0.25.1 (`utsim-posto`): a versão de cada coleção. `Estado::versao(colecao)` muda sempre que uma operação da coleção é aplicada (gravar, remover, desfazer, ler a de outra pessoa) e nunca volta a um valor de antes, nem num estado refeito do zero; os apps guardam o que calculam de uma coleção até a versão dela mudar, e gravar numa coleção não descarta o que foi lido das outras. A igualdade de dois estados continua sendo a dos registros. Só acrescenta (por isso 0.25.1).
 - Família 0.25.0 (`utsim-qualidade-core`): o intervalo do controle. `LinhaControle` ganhou `intervalo_horas`, de quantas em quantas horas o controle da linha deve ser feito, para o app dizer o que está atrasado no posto (e o simulador ler o mesmo). A frequência continua sendo o texto para as pessoas. O campo fica fora do arquivo quando não foi dito, e os planos gravados antes abrem iguais. Quebra de API (por isso 0.25.0): `LinhaControle` ganhou um campo.
