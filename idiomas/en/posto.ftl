@@ -155,14 +155,14 @@ ferramentas-minimos_quadrados = least squares
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = The unit is an ordinary folder on the computer (a factory, a sector or a laboratory). Everything you save here stays inside it. To work as a team, keep the folder inside a synced Google Drive folder: the UTSim programs for quality, occupational safety and statistics open the same unit, and each one sees what the others saved.
+inicial-a_unidade_e_uma_pasta = The unit is an ordinary folder on the computer (a factory, a sector or a laboratory). Everything you save here stays inside it. To work as a team, keep the folder inside a folder synced to the cloud: the UTSim programs for quality, occupational safety and statistics open the same unit, and each one sees what the others saved.
 inicial-escreva_seu_nome_acima_primeiro = Type your name above first: it signs what you save.
 inicial-abra_ou_crie_uma_unidade = Open or create a unit first: the model is tied to it.
 inicial-continuar_em = Continue in "{ $n }"
 inicial-volte_ao_trabalho_na_unidade = Go back to work in the open unit.
 inicial-abrir_outra_unidade = Open another unit
 inicial-abrir_unidade = Open unit
-inicial-escolha_a_pasta_de_uma = Choose the folder of a unit that already exists, for example the team's on Drive.
+inicial-escolha_a_pasta_de_uma = Choose the folder of a unit that already exists, for example the team's in the synced folder.
 inicial-criar_unidade = Create unit
 inicial-comece_uma_unidade_nova_voce = Start a new unit: you give it a name and choose where the folder goes.
 inicial-abrir_modelo_do_utsim = Open UTSim model
@@ -178,7 +178,7 @@ inicial-voce_esta_como = You are signed in as
 inicial-trocar = Change
 inicial-nome_da_unidade_a_fabrica = Unit name (the factory, sector or laboratory):
 inicial-por_exemplo_fabrica_norte = for example: North Factory
-inicial-onde_criar_a_pasta_para = Where to create the folder (for the team, choose a Google Drive folder):
+inicial-onde_criar_a_pasta_para = Where to create the folder (for the team, choose a folder synced to the cloud):
 inicial-onde_criar_a_pasta_da = Where to create the unit folder
 inicial-sera_criada_a_pasta = The folder will be created: { $p }
 inicial-escreva_o_nome_e_escolha = Type the name and choose where it goes.
@@ -213,7 +213,7 @@ modelo-abra_uma_unidade_na_tela = Open a unit on the home screen.
 modelo-resumo_da_simulacao = Simulation summary: { $e }
 modelo-resumo_de_manutencao = Maintenance summary: { $e }
 modelo-nenhum_modelo_aberto-2 = No model open
-modelo-escolha_o_ron_do_simulador = Choose the simulator .ron above and click Open.
+modelo-escolha_o_ron_do_simulador = Choose the simulator model above and click Open.
 modelo-modelo = MODEL
 modelo-dos_postos = of the workstations
 modelo-abrir = Open
@@ -295,7 +295,7 @@ postos-area = Area
 postos-descricao = Description
 postos-pessoas_expostas_por_turno = People exposed per shift
 postos-epi_separados_por_virgula = PPE (comma-separated)
-postos-modelo_ron = Model (.ron)
+postos-modelo_ron = Simulator model
 postos-objeto_do_modelo = Model object
 postos-atividades_uma_por_linha = Activities (one per line)
 postos-gravar = Save
@@ -304,7 +304,7 @@ postos-remover = Remove
 postos-posto_removido = Workstation removed.
 postos-fechar = Close
 postos-importar_postos_do_modelo = Import workstations from the model
-postos-modelo_ron-2 = Model (.ron):
+postos-modelo_ron-2 = Simulator model:
 postos-objeto_epi = { $nome } (object { $objeto }, PPE: { $epi })
 postos-criar_os_postos_marcados = Create the selected workstations
 postos-postos_criados = { $n ->
@@ -359,7 +359,7 @@ trabalho-a_tarefa_terminou_sem_resultado = the task ended without a result
 
 ## util.rs
 
-util-arquivo_ron_escreva_ou_clique = .ron file: type or click Browse…
+util-arquivo_ron_escreva_ou_clique = simulator model: type the path or click Browse…
 util-abre_o_explorador_de_arquivos = Opens the file explorer to choose the model.
 util-escolha_o_modelo_do_utsim = Choose the UTSim model
 

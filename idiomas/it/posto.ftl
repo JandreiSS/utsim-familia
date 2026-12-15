@@ -157,14 +157,14 @@ ferramentas-minimos_quadrados = minimi quadrati
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = L'unità è una normale cartella del computer (una fabbrica, un settore o un laboratorio). Tutto ciò che salvi qui resta al suo interno. Per lavorare in team, tieni la cartella in una cartella sincronizzata di Google Drive: i programmi UTSim di qualità, di sicurezza sul lavoro e di statistica aprono la stessa unità, e ognuno vede ciò che gli altri hanno salvato.
+inicial-a_unidade_e_uma_pasta = L'unità è una normale cartella del computer (una fabbrica, un settore o un laboratorio). Tutto ciò che salvi qui resta al suo interno. Per lavorare in team, tieni la cartella in una cartella sincronizzata sul cloud: i programmi UTSim di qualità, di sicurezza sul lavoro e di statistica aprono la stessa unità, e ognuno vede ciò che gli altri hanno salvato.
 inicial-escreva_seu_nome_acima_primeiro = Scrivi prima il tuo nome qui sopra: firma ciò che salvi.
 inicial-abra_ou_crie_uma_unidade = Apri o crea prima un'unità: il modello è collegato ad essa.
 inicial-continuar_em = Continua in "{ $n }"
 inicial-volte_ao_trabalho_na_unidade = Torna al lavoro nell'unità aperta.
 inicial-abrir_outra_unidade = Apri un'altra unità
 inicial-abrir_unidade = Apri unità
-inicial-escolha_a_pasta_de_uma = Scegli la cartella di un'unità già esistente, ad esempio quella del team su Drive.
+inicial-escolha_a_pasta_de_uma = Scegli la cartella di un'unità già esistente, ad esempio quella del team nella cartella sincronizzata.
 inicial-criar_unidade = Crea unità
 inicial-comece_uma_unidade_nova_voce = Inizia una nuova unità: dai il nome e scegli dove sta la cartella.
 inicial-abrir_modelo_do_utsim = Apri modello UTSim
@@ -180,7 +180,7 @@ inicial-voce_esta_como = Sei collegato come
 inicial-trocar = Cambia
 inicial-nome_da_unidade_a_fabrica = Nome dell'unità (la fabbrica, il settore o il laboratorio):
 inicial-por_exemplo_fabrica_norte = ad esempio: Fabbrica Nord
-inicial-onde_criar_a_pasta_para = Dove creare la cartella (per il team, scegli una cartella di Google Drive):
+inicial-onde_criar_a_pasta_para = Dove creare la cartella (per il team, scegli una cartella sincronizzata sul cloud):
 inicial-onde_criar_a_pasta_da = Dove creare la cartella dell'unità
 inicial-sera_criada_a_pasta = Verrà creata la cartella: { $p }
 inicial-escreva_o_nome_e_escolha = Scrivi il nome e scegli dove sta.
@@ -215,7 +215,7 @@ modelo-abra_uma_unidade_na_tela = Apri un'unità nella schermata iniziale.
 modelo-resumo_da_simulacao = Riepilogo della simulazione: { $e }
 modelo-resumo_de_manutencao = Riepilogo della manutenzione: { $e }
 modelo-nenhum_modelo_aberto-2 = Nessun modello aperto
-modelo-escolha_o_ron_do_simulador = Scegli qui sopra il .ron del simulatore e fai clic su Apri.
+modelo-escolha_o_ron_do_simulador = Scegli qui sopra il modello del simulatore e fai clic su Apri.
 modelo-modelo = MODELLO
 modelo-dos_postos = delle postazioni
 modelo-abrir = Apri
@@ -297,7 +297,7 @@ postos-area = Area
 postos-descricao = Descrizione
 postos-pessoas_expostas_por_turno = Persone esposte per turno
 postos-epi_separados_por_virgula = DPI (separati da virgola)
-postos-modelo_ron = Modello (.ron)
+postos-modelo_ron = Modello del simulatore
 postos-objeto_do_modelo = Oggetto del modello
 postos-atividades_uma_por_linha = Attività (una per riga)
 postos-gravar = Salva
@@ -306,7 +306,7 @@ postos-remover = Rimuovi
 postos-posto_removido = Postazione rimossa.
 postos-fechar = Chiudi
 postos-importar_postos_do_modelo = Importa postazioni dal modello
-postos-modelo_ron-2 = Modello (.ron):
+postos-modelo_ron-2 = Modello del simulatore:
 postos-objeto_epi = { $nome } (oggetto { $objeto }, DPI: { $epi })
 postos-criar_os_postos_marcados = Crea le postazioni selezionate
 postos-postos_criados = { $n ->
@@ -361,7 +361,7 @@ trabalho-a_tarefa_terminou_sem_resultado = l'attività è terminata senza risult
 
 ## util.rs
 
-util-arquivo_ron_escreva_ou_clique = file .ron: scrivi o fai clic su Sfoglia…
+util-arquivo_ron_escreva_ou_clique = modello del simulatore: scrivi il percorso o fai clic su Sfoglia…
 util-abre_o_explorador_de_arquivos = Apre l'esplora file per scegliere il modello.
 util-escolha_o_modelo_do_utsim = Scegli il modello UTSim
 

@@ -277,6 +277,8 @@ impl Accumulator {
             EventKind::Content(c) => {
                 tr.obs.conteudo = Some(*c);
             }
+            // Quality measurements are for the quality apps, not for the shadow.
+            EventKind::Measurement(_) => {}
             EventKind::State { class, debounce } => {
                 if *debounce > 0.0 {
                     if tr.obs.estado == Some(*class) {

@@ -76,6 +76,11 @@ pub enum Measure {
     /// Count of items sent to rework at the object (for quality; the shadow ignores it).
     #[serde(alias = "Retrabalho")]
     Rework,
+    /// A measured value of a quality characteristic of the part at the object (a
+    /// diameter, a weight), named by the rule's `characteristic`. Each good reading is one
+    /// measurement, for the quality apps' control charts; the shadow ignores it.
+    #[serde(alias = "Caracteristica")]
+    Characteristic,
 }
 
 impl Measure {
@@ -88,6 +93,7 @@ impl Measure {
             Measure::Position => "posição",
             Measure::Scrap => "refugo",
             Measure::Rework => "retrabalho",
+            Measure::Characteristic => "característica",
         }
     }
 
@@ -226,6 +232,14 @@ pub struct TagMap {
     /// The tag identifies a person: anonymised in the recording.
     #[serde(default, alias = "pessoa")]
     pub person: bool,
+    /// For [`Measure::Characteristic`]: the characteristic measured, with the name of the
+    /// object's quality characteristic in the model and of the control plan line.
+    #[serde(
+        default,
+        alias = "caracteristica",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub characteristic: Option<String>,
 }
 
 /// Shadow mode settings.

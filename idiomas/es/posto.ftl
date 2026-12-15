@@ -155,14 +155,14 @@ ferramentas-minimos_quadrados = mínimos cuadrados
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = La unidad es una carpeta común del equipo (una fábrica, un sector o un laboratorio). Todo lo que guarda aquí queda dentro de ella. Para trabajar en equipo, deje la carpeta dentro de una carpeta sincronizada de Google Drive: los programas UTSim de calidad, de seguridad laboral y de estadística abren la misma unidad, y cada uno ve lo que guardaron los demás.
+inicial-a_unidade_e_uma_pasta = La unidad es una carpeta común del equipo (una fábrica, un sector o un laboratorio). Todo lo que guarda aquí queda dentro de ella. Para trabajar en equipo, deje la carpeta dentro de una carpeta sincronizada en la nube: los programas UTSim de calidad, de seguridad laboral y de estadística abren la misma unidad, y cada uno ve lo que guardaron los demás.
 inicial-escreva_seu_nome_acima_primeiro = Escriba primero su nombre arriba: firma lo que usted guarda.
 inicial-abra_ou_crie_uma_unidade = Abra o cree primero una unidad: el modelo queda vinculado a ella.
 inicial-continuar_em = Continuar en "{ $n }"
 inicial-volte_ao_trabalho_na_unidade = Vuelva al trabajo en la unidad abierta.
 inicial-abrir_outra_unidade = Abrir otra unidad
 inicial-abrir_unidade = Abrir unidad
-inicial-escolha_a_pasta_de_uma = Elija la carpeta de una unidad que ya existe, por ejemplo la del equipo en Drive.
+inicial-escolha_a_pasta_de_uma = Elija la carpeta de una unidad que ya existe, por ejemplo la del equipo en la carpeta sincronizada.
 inicial-criar_unidade = Crear unidad
 inicial-comece_uma_unidade_nova_voce = Empiece una unidad nueva: usted le da el nombre y elige dónde queda la carpeta.
 inicial-abrir_modelo_do_utsim = Abrir modelo de UTSim
@@ -178,7 +178,7 @@ inicial-voce_esta_como = Usted está como
 inicial-trocar = Cambiar
 inicial-nome_da_unidade_a_fabrica = Nombre de la unidad (la fábrica, el sector o el laboratorio):
 inicial-por_exemplo_fabrica_norte = por ejemplo: Fábrica Norte
-inicial-onde_criar_a_pasta_para = Dónde crear la carpeta (para el equipo, elija una carpeta de Google Drive):
+inicial-onde_criar_a_pasta_para = Dónde crear la carpeta (para el equipo, elija una carpeta sincronizada en la nube):
 inicial-onde_criar_a_pasta_da = Dónde crear la carpeta de la unidad
 inicial-sera_criada_a_pasta = Se creará la carpeta: { $p }
 inicial-escreva_o_nome_e_escolha = Escriba el nombre y elija dónde queda.
@@ -213,7 +213,7 @@ modelo-abra_uma_unidade_na_tela = Abra una unidad en la pantalla de inicio.
 modelo-resumo_da_simulacao = Resumen de la simulación: { $e }
 modelo-resumo_de_manutencao = Resumen de mantenimiento: { $e }
 modelo-nenhum_modelo_aberto-2 = Ningún modelo abierto
-modelo-escolha_o_ron_do_simulador = Elija arriba el .ron del simulador y haga clic en Abrir.
+modelo-escolha_o_ron_do_simulador = Elija arriba el modelo del simulador y haga clic en Abrir.
 modelo-modelo = MODELO
 modelo-dos_postos = de los puestos
 modelo-abrir = Abrir
@@ -295,7 +295,7 @@ postos-area = Área
 postos-descricao = Descripción
 postos-pessoas_expostas_por_turno = Personas expuestas por turno
 postos-epi_separados_por_virgula = EPP (separados por coma)
-postos-modelo_ron = Modelo (.ron)
+postos-modelo_ron = Modelo del simulador
 postos-objeto_do_modelo = Objeto del modelo
 postos-atividades_uma_por_linha = Actividades (una por línea)
 postos-gravar = Guardar
@@ -304,7 +304,7 @@ postos-remover = Eliminar
 postos-posto_removido = Puesto eliminado.
 postos-fechar = Cerrar
 postos-importar_postos_do_modelo = Importar puestos del modelo
-postos-modelo_ron-2 = Modelo (.ron):
+postos-modelo_ron-2 = Modelo del simulador:
 postos-objeto_epi = { $nome } (objeto { $objeto }, EPP: { $epi })
 postos-criar_os_postos_marcados = Crear los puestos marcados
 postos-postos_criados = { $n ->
@@ -359,7 +359,7 @@ trabalho-a_tarefa_terminou_sem_resultado = la tarea terminó sin resultado
 
 ## util.rs
 
-util-arquivo_ron_escreva_ou_clique = archivo .ron: escriba o haga clic en Examinar…
+util-arquivo_ron_escreva_ou_clique = modelo del simulador: escriba la ruta o haga clic en Examinar…
 util-abre_o_explorador_de_arquivos = Abre el explorador de archivos para elegir el modelo.
 util-escolha_o_modelo_do_utsim = Elija el modelo de UTSim
 

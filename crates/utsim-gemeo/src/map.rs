@@ -29,6 +29,8 @@ pub enum EventKind {
         debounce: f64,
     },
     Content(f64),
+    /// One measured value of the rule's characteristic.
+    Measurement(f64),
     /// A full position, or one axis.
     Position {
         axis: Option<Axis>,
@@ -246,6 +248,17 @@ fn convert(r: &TagMap, f: &mut Filter, obs: &Observation) -> Result<EventKind, S
             f.last_emitted = Some(x);
             Ok(EventKind::Content(x))
         }
+        Measure::Characteristic => {
+            let x = scaled(v.as_f64().ok_or(Skip::NotANumber)?);
+            if !x.is_finite() {
+                return Err(Skip::NotANumber);
+            }
+            if !in_range(r, x) {
+                return Err(Skip::OutOfRange);
+            }
+            // Every reading is a part measured: the same value twice is two parts.
+            Ok(EventKind::Measurement(x))
+        }
         Measure::State => {
             let key = v.as_key();
             let class = r
@@ -315,6 +328,7 @@ mod tests {
             field: None,
             axis: None,
             person: false,
+            characteristic: None,
         }
     }
 

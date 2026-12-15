@@ -39,7 +39,7 @@ pub fn record(
             .map(|r| {
                 if matches!(
                     r.measure,
-                    Measure::Position | Measure::Scrap | Measure::Rework
+                    Measure::Position | Measure::Scrap | Measure::Rework | Measure::Characteristic
                 ) {
                     return Ok(None);
                 }
@@ -88,7 +88,9 @@ pub fn record(
                     });
                     Value::Num(total as f64)
                 }
-                Measure::Position | Measure::Scrap | Measure::Rework => continue,
+                Measure::Position | Measure::Scrap | Measure::Rework | Measure::Characteristic => {
+                    continue;
+                }
             };
             if last[rule].as_ref() == Some(&value) {
                 continue;

@@ -34,6 +34,7 @@
 
 pub mod config;
 pub mod map;
+pub mod measurements;
 pub mod obs;
 pub mod panel;
 pub mod production;
@@ -45,6 +46,7 @@ pub mod synthetic;
 pub mod validation;
 
 pub use config::{Mapping, model_hash};
+pub use measurements::{Measurement, Measurements, measurements};
 pub use production::{DayCount, production};
 pub use real::{Real, replay};
 pub use record::Recording;

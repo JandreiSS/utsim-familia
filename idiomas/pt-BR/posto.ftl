@@ -155,14 +155,14 @@ ferramentas-minimos_quadrados = mínimos quadrados
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = A unidade é uma pasta comum do computador (uma fábrica, um setor ou um laboratório). Tudo o que você grava aqui fica dentro dela. Para trabalhar em equipe, deixe a pasta numa pasta sincronizada do Google Drive: os programas UTSim de qualidade, de segurança do trabalho e de estatística abrem a mesma unidade, e cada um vê o que os outros gravaram.
+inicial-a_unidade_e_uma_pasta = A unidade é uma pasta comum do computador (uma fábrica, um setor ou um laboratório). Tudo o que você grava aqui fica dentro dela. Para trabalhar em equipe, deixe a pasta numa pasta sincronizada na nuvem: os programas UTSim de qualidade, de segurança do trabalho e de estatística abrem a mesma unidade, e cada um vê o que os outros gravaram.
 inicial-escreva_seu_nome_acima_primeiro = Escreva seu nome acima primeiro: ele assina o que você grava.
 inicial-abra_ou_crie_uma_unidade = Abra ou crie uma unidade primeiro: o modelo fica ligado a ela.
 inicial-continuar_em = Continuar em "{ $n }"
 inicial-volte_ao_trabalho_na_unidade = Volte ao trabalho na unidade aberta.
 inicial-abrir_outra_unidade = Abrir outra unidade
 inicial-abrir_unidade = Abrir unidade
-inicial-escolha_a_pasta_de_uma = Escolha a pasta de uma unidade que já existe, por exemplo a da equipe no Drive.
+inicial-escolha_a_pasta_de_uma = Escolha a pasta de uma unidade que já existe, por exemplo a da equipe na pasta sincronizada.
 inicial-criar_unidade = Criar unidade
 inicial-comece_uma_unidade_nova_voce = Comece uma unidade nova: você dá o nome e escolhe onde fica a pasta.
 inicial-abrir_modelo_do_utsim = Abrir modelo do UTSim
@@ -178,7 +178,7 @@ inicial-voce_esta_como = Você está como
 inicial-trocar = Trocar
 inicial-nome_da_unidade_a_fabrica = Nome da unidade (a fábrica, o setor ou o laboratório):
 inicial-por_exemplo_fabrica_norte = por exemplo: Fábrica Norte
-inicial-onde_criar_a_pasta_para = Onde criar a pasta (para a equipe, escolha uma pasta do Google Drive):
+inicial-onde_criar_a_pasta_para = Onde criar a pasta (para a equipe, escolha uma pasta sincronizada na nuvem):
 inicial-onde_criar_a_pasta_da = Onde criar a pasta da unidade
 inicial-sera_criada_a_pasta = Será criada a pasta: { $p }
 inicial-escreva_o_nome_e_escolha = Escreva o nome e escolha onde fica.
@@ -213,7 +213,7 @@ modelo-abra_uma_unidade_na_tela = Abra uma unidade na tela inicial.
 modelo-resumo_da_simulacao = Resumo da simulação: { $e }
 modelo-resumo_de_manutencao = Resumo de manutenção: { $e }
 modelo-nenhum_modelo_aberto-2 = Nenhum modelo aberto
-modelo-escolha_o_ron_do_simulador = Escolha o .ron do simulador acima e clique em Abrir.
+modelo-escolha_o_ron_do_simulador = Escolha o modelo do simulador acima e clique em Abrir.
 modelo-modelo = MODELO
 modelo-dos_postos = dos postos
 modelo-abrir = Abrir
@@ -295,7 +295,7 @@ postos-area = Área
 postos-descricao = Descrição
 postos-pessoas_expostas_por_turno = Pessoas expostas por turno
 postos-epi_separados_por_virgula = EPI (separados por vírgula)
-postos-modelo_ron = Modelo (.ron)
+postos-modelo_ron = Modelo do simulador
 postos-objeto_do_modelo = Objeto do modelo
 postos-atividades_uma_por_linha = Atividades (uma por linha)
 postos-gravar = Gravar
@@ -304,7 +304,7 @@ postos-remover = Remover
 postos-posto_removido = Posto removido.
 postos-fechar = Fechar
 postos-importar_postos_do_modelo = Importar postos do modelo
-postos-modelo_ron-2 = Modelo (.ron):
+postos-modelo_ron-2 = Modelo do simulador:
 postos-objeto_epi = { $nome } (objeto { $objeto }, EPI: { $epi })
 postos-criar_os_postos_marcados = Criar os postos marcados
 postos-postos_criados = { $n ->
@@ -359,7 +359,7 @@ trabalho-a_tarefa_terminou_sem_resultado = a tarefa terminou sem resultado
 
 ## util.rs
 
-util-arquivo_ron_escreva_ou_clique = arquivo .ron: escreva ou clique em Procurar…
+util-arquivo_ron_escreva_ou_clique = modelo do simulador: escreva o caminho ou clique em Procurar…
 util-abre_o_explorador_de_arquivos = Abre o explorador de arquivos para escolher o modelo.
 util-escolha_o_modelo_do_utsim = Escolha o modelo do UTSim
 

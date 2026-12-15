@@ -157,14 +157,14 @@ ferramentas-minimos_quadrados = moindres carrés
 
 ## inicial.rs
 
-inicial-a_unidade_e_uma_pasta = L'unité est un dossier ordinaire de l'ordinateur (une usine, un secteur ou un laboratoire). Tout ce que vous enregistrez ici reste à l'intérieur. Pour travailler en équipe, placez le dossier dans un dossier synchronisé de Google Drive : les programmes UTSim de qualité, de sécurité au travail et de statistique ouvrent la même unité, et chacun voit ce que les autres ont enregistré.
+inicial-a_unidade_e_uma_pasta = L'unité est un dossier ordinaire de l'ordinateur (une usine, un secteur ou un laboratoire). Tout ce que vous enregistrez ici reste à l'intérieur. Pour travailler en équipe, placez le dossier dans un dossier synchronisé dans le nuage : les programmes UTSim de qualité, de sécurité au travail et de statistique ouvrent la même unité, et chacun voit ce que les autres ont enregistré.
 inicial-escreva_seu_nome_acima_primeiro = Écrivez d'abord votre nom ci-dessus : il signe ce que vous enregistrez.
 inicial-abra_ou_crie_uma_unidade = Ouvrez ou créez d'abord une unité : le modèle lui est lié.
 inicial-continuar_em = Continuer dans « { $n } »
 inicial-volte_ao_trabalho_na_unidade = Reprenez le travail dans l'unité ouverte.
 inicial-abrir_outra_unidade = Ouvrir une autre unité
 inicial-abrir_unidade = Ouvrir une unité
-inicial-escolha_a_pasta_de_uma = Choisissez le dossier d'une unité qui existe déjà, par exemple celui de l'équipe sur Drive.
+inicial-escolha_a_pasta_de_uma = Choisissez le dossier d'une unité qui existe déjà, par exemple celui de l'équipe dans le dossier synchronisé.
 inicial-criar_unidade = Créer une unité
 inicial-comece_uma_unidade_nova_voce = Commencez une nouvelle unité : vous donnez le nom et choisissez où se trouve le dossier.
 inicial-abrir_modelo_do_utsim = Ouvrir un modèle UTSim
@@ -180,7 +180,7 @@ inicial-voce_esta_como = Vous êtes connecté en tant que
 inicial-trocar = Changer
 inicial-nome_da_unidade_a_fabrica = Nom de l'unité (l'usine, le secteur ou le laboratoire) :
 inicial-por_exemplo_fabrica_norte = par exemple : Usine Nord
-inicial-onde_criar_a_pasta_para = Où créer le dossier (pour l'équipe, choisissez un dossier Google Drive) :
+inicial-onde_criar_a_pasta_para = Où créer le dossier (pour l'équipe, choisissez un dossier synchronisé dans le nuage) :
 inicial-onde_criar_a_pasta_da = Où créer le dossier de l'unité
 inicial-sera_criada_a_pasta = Le dossier sera créé : { $p }
 inicial-escreva_o_nome_e_escolha = Écrivez le nom et choisissez l'emplacement.
@@ -215,7 +215,7 @@ modelo-abra_uma_unidade_na_tela = Ouvrez une unité sur l'écran d'accueil.
 modelo-resumo_da_simulacao = Résumé de la simulation : { $e }
 modelo-resumo_de_manutencao = Résumé de maintenance : { $e }
 modelo-nenhum_modelo_aberto-2 = Aucun modèle ouvert
-modelo-escolha_o_ron_do_simulador = Choisissez ci-dessus le .ron du simulateur et cliquez sur Ouvrir.
+modelo-escolha_o_ron_do_simulador = Choisissez ci-dessus le modèle du simulateur et cliquez sur Ouvrir.
 modelo-modelo = MODÈLE
 modelo-dos_postos = des postes
 modelo-abrir = Ouvrir
@@ -297,7 +297,7 @@ postos-area = Zone
 postos-descricao = Description
 postos-pessoas_expostas_por_turno = Personnes exposées par équipe
 postos-epi_separados_por_virgula = EPI (séparés par des virgules)
-postos-modelo_ron = Modèle (.ron)
+postos-modelo_ron = Modèle du simulateur
 postos-objeto_do_modelo = Objet du modèle
 postos-atividades_uma_por_linha = Activités (une par ligne)
 postos-gravar = Enregistrer
@@ -306,7 +306,7 @@ postos-remover = Supprimer
 postos-posto_removido = Poste supprimé.
 postos-fechar = Fermer
 postos-importar_postos_do_modelo = Importer les postes du modèle
-postos-modelo_ron-2 = Modèle (.ron) :
+postos-modelo_ron-2 = Modèle du simulateur :
 postos-objeto_epi = { $nome } (objet { $objeto }, EPI : { $epi })
 postos-criar_os_postos_marcados = Créer les postes cochés
 postos-postos_criados = { $n ->
@@ -361,7 +361,7 @@ trabalho-a_tarefa_terminou_sem_resultado = la tâche s'est terminée sans résul
 
 ## util.rs
 
-util-arquivo_ron_escreva_ou_clique = fichier .ron : écrivez ou cliquez sur Parcourir…
+util-arquivo_ron_escreva_ou_clique = modèle du simulateur : écrivez le chemin ou cliquez sur Parcourir…
 util-abre_o_explorador_de_arquivos = Ouvre l'explorateur de fichiers pour choisir le modèle.
 util-escolha_o_modelo_do_utsim = Choisissez le modèle UTSim
 

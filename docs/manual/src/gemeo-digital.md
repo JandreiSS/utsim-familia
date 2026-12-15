@@ -115,10 +115,23 @@ Cada regra liga um tag de uma conexão a uma **medida** de um objeto do modelo:
 | `Position` (`Posicao`) | posição `[x, y, z]`, `{"x":…, "y":…}` ou um eixo por tag (`axis: X`) | só o estado observado |
 | `Scrap` (`Refugo`) | contador de peças refugadas no objeto | nada (lido pelo UTSim Qualidade) |
 | `Rework` (`Retrabalho`) | contador de peças mandadas ao retrabalho no objeto | nada (lido pelo UTSim Qualidade) |
+| `Characteristic` (`Caracteristica`) | valor medido de uma característica da peça (um diâmetro, um peso), com o nome em `characteristic` (`caracteristica`) | nada (lido pelo UTSim Qualidade) |
 
 `Scrap` e `Rework` são contadores como `Outputs` (com `counter`, `rollover` e `scale`), mas a
 sombra não os usa: servem à produção de cada nó por dia (`utsim_gemeo::production`), em que
 as peças produzidas são as `Outputs` do nó. O dia é a data (UTC) do relógio da leitura.
+
+`Characteristic` é uma medição por leitura: cada leitura boa é uma peça medida, mesmo que o
+valor se repita, com `scale`, `offset`, `min` e `max` como nas outras medidas. O nome em
+`characteristic` é o da característica da linha do plano de controle do posto ligado ao nó
+(sem diferença de maiúsculas); sem ele vale o nome do tag. A sombra não a usa: as medições
+de cada característica (`utsim_gemeo::measurements`) entram na carta de controle do UTSim
+Qualidade.
+
+```text
+(source: "clp", tag: "torno/diametro", object: "torno", measure: Characteristic,
+ characteristic: "Diâmetro", scale: 0.001)
+```
 
 Conversão: o valor usado é `bruto × scale × unidade + offset`. `unit` aceita `m`, `cm`,
 `mm` e `km` para posições (convertidas para metros) e `un` para contagens.
