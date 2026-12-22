@@ -377,6 +377,10 @@ pub mod navegacao;
 
 pub mod arquivos;
 pub mod cabecalho;
+
+#[cfg(feature = "creditos")]
+pub mod creditos;
+
 pub mod documento;
 pub mod texto;
 
