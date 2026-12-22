@@ -47,3 +47,32 @@ documento-sem_nome = Sin nombre
 documento-salve_primeiro = Guarde primero para usar esto.
 documento-automatico = Guardado automático
 documento-automatico_ajuda = Activado, guarda solo con cada cambio. Desactivado, guarda solo al Guardar (Ctrl+S).
+
+# A janela Créditos (creditos.rs)
+creditos-titulo = Créditos
+creditos-dica = Las fuentes, las bibliotecas y todo lo que esta aplicación usa de otras personas, con las licencias
+creditos-intro = { $app } usa el trabajo de estas personas y proyectos. El texto se puede seleccionar y copiar.
+creditos-buscar = Buscar:
+creditos-copiar = Copiar todo
+creditos-copiar_dica = Copia todos los créditos, con los textos de las licencias
+creditos-do_app = En esta aplicación
+creditos-fontes = Fuentes
+creditos-bibliotecas = { $n ->
+    [0] Bibliotecas Rust
+    [one] 1 biblioteca Rust
+   *[other] { $n } bibliotecas Rust
+}
+creditos-autor = Autoría
+creditos-licenca = Licencia
+creditos-endereco = Dirección
+creditos-uso = Dónde se usa
+creditos-frase = Atribución
+creditos-abrir = Abrir la dirección
+creditos-texto = Texto de la licencia
+creditos-texto_padrao = El paquete no trae el texto de la licencia; este es su texto estándar.
+creditos-sem_licenca = no declarada
+creditos-usada_sob = { $l } (seguida aquí: { $u })
+creditos-nada_achado = Nada con ese nombre.
+creditos-fonte_texto = Los textos de la pantalla, cuando la fuente del sistema no está disponible.
+creditos-fonte_mono = Los números y textos de ancho fijo.
+creditos-fonte_simbolos = Los símbolos y emojis.

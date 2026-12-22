@@ -50,3 +50,32 @@ documento-sem_nome = Sans nom
 documento-salve_primeiro = Enregistrez d’abord pour utiliser ceci.
 documento-automatico = Enregistrement automatique
 documento-automatico_ajuda = Activé, il enregistre tout seul à chaque modification. Désactivé, il n’enregistre qu’avec Enregistrer (Ctrl+S).
+
+# A janela Créditos (creditos.rs)
+creditos-titulo = Crédits
+creditos-dica = Les polices, les bibliothèques et tout ce que cette application utilise d'autres personnes, avec les licences
+creditos-intro = { $app } utilise le travail de ces personnes et projets. Le texte peut être sélectionné et copié.
+creditos-buscar = Rechercher :
+creditos-copiar = Tout copier
+creditos-copiar_dica = Copie tous les crédits, avec les textes des licences
+creditos-do_app = Dans cette application
+creditos-fontes = Polices
+creditos-bibliotecas = { $n ->
+    [0] Bibliothèques Rust
+    [one] 1 bibliothèque Rust
+   *[other] { $n } bibliothèques Rust
+}
+creditos-autor = Auteurs
+creditos-licenca = Licence
+creditos-endereco = Adresse
+creditos-uso = Où est-ce utilisé
+creditos-frase = Attribution
+creditos-abrir = Ouvrir l'adresse
+creditos-texto = Texte de la licence
+creditos-texto_padrao = Le paquet n'inclut pas le texte de la licence ; voici son texte standard.
+creditos-sem_licenca = non déclarée
+creditos-usada_sob = { $l } (suivie ici : { $u })
+creditos-nada_achado = Rien à ce nom.
+creditos-fonte_texto = Les textes de l'écran, quand la police du système n'est pas disponible.
+creditos-fonte_mono = Les nombres et textes à chasse fixe.
+creditos-fonte_simbolos = Les symboles et émojis.
