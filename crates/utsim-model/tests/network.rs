@@ -3,6 +3,7 @@
 use utsim_core::Router;
 use utsim_core::task::path_length;
 use utsim_model::Model;
+use utsim_objects::curva::PathNode;
 use utsim_objects::network::{EdgeDef, NetworkDef, NetworkRouter, NodeDef, router};
 
 fn node(name: &str, x: f64, y: f64) -> NodeDef {
@@ -18,6 +19,7 @@ fn edge(from: &str, to: &str, two_way: bool) -> EdgeDef {
         to: to.into(),
         two_way,
         capacity: None,
+        via: Vec::new(),
     }
 }
 
@@ -250,4 +252,85 @@ fn forklift_run(interarrival: f64, stop: f64) -> (u64, f64, f64) {
     let out = r.block("out").unwrap();
     let tis = &out.extra["time_in_system"];
     (out.input, tis.min, tis.max)
+}
+
+/// A(0,0) -> B(10,10) through the corner (10,0), rounded with radius 4.
+fn curved(two_way: bool) -> NetworkDef {
+    NetworkDef {
+        nodes: vec![node("A", 0.0, 0.0), node("B", 10.0, 10.0)],
+        edges: vec![EdgeDef {
+            via: vec![PathNode::curved([10.0, 0.0, 0.0], 4.0)],
+            ..edge("A", "B", two_way)
+        }],
+        generated: None,
+    }
+}
+
+/// Two straights of 6 m and a quarter turn of radius 4 (sampled every 2 degrees).
+const CURVED_LEN: f64 = 12.0 + 2.0 * std::f64::consts::PI;
+
+#[test]
+fn a_curved_edge_is_travelled_and_measured_along_its_curve() {
+    let net = curved(true);
+    assert!(net.validate().is_empty(), "{:?}", net.validate());
+    let r = NetworkRouter::new(&net);
+    let there = r.route(p(0.0, 0.0), p(10.0, 10.0));
+    assert!((path_length(&there) - CURVED_LEN).abs() < 2e-3);
+    // Never closer to the corner than the arc, and tangent to both straights.
+    let nearest = there
+        .iter()
+        .map(|q| ((q[0] - 10.0).powi(2) + q[1].powi(2)).sqrt())
+        .fold(f64::INFINITY, f64::min);
+    // (The middle of the arc falls between two samples, 2 degrees apart.)
+    assert!((nearest - 4.0 * (2f64.sqrt() - 1.0)).abs() < 5e-3);
+    assert_eq!(there[1], p(6.0, 0.0));
+    // The way back is the same line.
+    let mut back = r.route(p(10.0, 10.0), p(0.0, 0.0));
+    back.reverse();
+    assert_eq!(back, there);
+    let nr = r.node_route(p(0.0, 0.0), p(10.0, 10.0)).unwrap();
+    assert_eq!(nr.nodes, [0, 1]);
+    assert!((nr.edge_lengths[0] - path_length(&there)).abs() < 1e-9);
+}
+
+#[test]
+fn the_shortest_route_counts_the_curves() {
+    // A straight detour by C (14,14 + a bit) beats a way round that is longer.
+    let mut net = curved(true);
+    net.nodes.push(node("C", 5.0, 5.0));
+    net.edges.push(edge("A", "C", true));
+    net.edges.push(edge("C", "B", true));
+    let r = NetworkRouter::new(&net);
+    let path = r.route(p(0.0, 0.0), p(10.0, 10.0));
+    assert_eq!(path, [p(0.0, 0.0), p(5.0, 5.0), p(10.0, 10.0)]);
+}
+
+#[test]
+fn one_way_pairs_keep_their_own_lines() {
+    let mut net = curved(false);
+    net.edges.push(edge("B", "A", false));
+    let r = NetworkRouter::new(&net);
+    assert!(r.route(p(0.0, 0.0), p(10.0, 10.0)).len() > 10);
+    assert_eq!(r.route(p(10.0, 10.0), p(0.0, 0.0)).len(), 2);
+    let turned = net.edges[0].reversed();
+    assert_eq!((turned.from.as_str(), turned.to.as_str()), ("B", "A"));
+    assert_eq!(turned.via.len(), 1);
+}
+
+#[test]
+fn bad_points_of_an_edge_are_reported_and_old_files_read_and_write_the_same() {
+    let mut net = curved(true);
+    net.edges[0].via[0].radius = Some(-1.0);
+    assert!(net.validate().iter().any(|e| e.contains("raio da curva")));
+    net.edges[0].via[0] = PathNode::new([f64::NAN, 0.0, 0.0]);
+    assert!(net.validate().iter().any(|e| e.contains("finitas")));
+    // Without points the field is not written, so older programs read the file.
+    let straight = ron::to_string(&edge("A", "B", true)).unwrap();
+    assert!(!straight.contains("via"));
+    let e: EdgeDef = ron::from_str(r#"(from: "A", to: "B")"#).unwrap();
+    assert!(e.via.is_empty() && e.two_way);
+    let e: EdgeDef =
+        ron::from_str(r#"(from: "A", to: "B", via: [(at: (10.0, 0.0, 0.0), radius: Some(4.0))])"#)
+            .unwrap();
+    assert_eq!(e.via, curved(true).edges[0].via);
 }

@@ -687,6 +687,7 @@ impl Builder {
             to: self.nodes[b].name.clone(),
             two_way,
             capacity: None,
+            via: Vec::new(),
         });
         self.info.push(info);
     }

@@ -144,8 +144,8 @@ impl Router for NetworkModeRouter {
             .node_position(*nr.nodes.last().expect("one node"));
         let mut path = vec![from];
         append(&mut path, self.free.free_route(from, first));
-        for &n in &nr.nodes[1..] {
-            append(&mut path, vec![self.network.node_position(n)]);
+        for w in nr.nodes.windows(2) {
+            append(&mut path, self.network.leg(w[0], w[1]));
         }
         append(&mut path, self.free.free_route(last, target));
         path
@@ -216,6 +216,7 @@ mod tests {
                 to: "b".into(),
                 two_way: true,
                 capacity: None,
+                via: Vec::new(),
             }],
             generated: None,
         };

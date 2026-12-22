@@ -118,6 +118,11 @@ struct Seg {
     cross: Option<(usize, f64)>,
     /// Standing still (stop or wait before a crossing).
     stop: bool,
+    /// The network nodes this piece joins, when the edge between them is curved: the
+    /// piece follows [`NetworkRouter::leg`] and not the straight line `a`-`b`.
+    ///
+    /// [`NetworkRouter::leg`]: crate::network::NetworkRouter::leg
+    curve: Option<(usize, usize)>,
 }
 
 /// An AGV route in progress.
@@ -618,6 +623,7 @@ impl Transporter {
                 dur: wait,
                 cross: None,
                 stop: true,
+                curve: None,
             },
         );
         self.run_segment(cx);
@@ -1132,16 +1138,30 @@ impl Transporter {
         }
         let router = traffic.router();
         let nr = router.node_route(self.position, target)?;
-        let mut points = vec![self.position];
-        let mut edges = vec![None];
-        points.push(router.node_position(nr.nodes[0]));
-        for w in nr.nodes.windows(2) {
-            points.push(router.node_position(w[1]));
-            edges.push(traffic.edge_between(w[0], w[1]));
+        // With suspended loads about, every piece is straight, to stop at the edge of a
+        // load's way; otherwise a curved edge is one piece (one event, one lane booking).
+        let straight = self.loads.is_some();
+        let mut points = vec![self.position, router.node_position(nr.nodes[0])];
+        let mut lengths = vec![distance(points[0], points[1])];
+        let mut edges = vec![(None, None)];
+        for (w, len) in nr.nodes.windows(2).zip(&nr.edge_lengths) {
+            let edge = traffic.edge_between(w[0], w[1]);
+            let line = router.leg(w[0], w[1]);
+            if straight {
+                for p in line.windows(2) {
+                    points.push(p[1]);
+                    lengths.push(distance(p[0], p[1]));
+                    edges.push((edge, None));
+                }
+            } else {
+                points.push(router.node_position(w[1]));
+                lengths.push(*len);
+                edges.push((edge, (line.len() > 2).then_some((w[0], w[1]))));
+            }
         }
+        lengths.push(distance(points[points.len() - 1], target));
         points.push(target);
-        edges.push(None);
-        let lengths: Vec<f64> = points.windows(2).map(|w| distance(w[0], w[1])).collect();
+        edges.push((None, None));
         let durs = segment_durations(
             &lengths,
             self.cur_speed,
@@ -1150,17 +1170,19 @@ impl Transporter {
         );
         let mut segs = Vec::new();
         for (k, w) in points.windows(2).enumerate() {
+            let (edge, curve) = edges[k];
             // Zero-length connectors (point exactly on a node) are dropped.
-            if edges[k].is_none() && lengths[k] == 0.0 {
+            if edge.is_none() && lengths[k] == 0.0 {
                 continue;
             }
             segs.push(Seg {
                 a: w[0],
                 b: w[1],
-                edge: edges[k],
+                edge,
                 dur: durs[k],
                 cross: None,
                 stop: false,
+                curve,
             });
         }
         Some(segs)
@@ -1217,6 +1239,7 @@ impl Transporter {
                         dur: p.dur,
                         cross: p.cross,
                         stop: p.stop,
+                        curve: None,
                     })
                     .collect();
                 self.route = Some(Route {
@@ -1244,6 +1267,7 @@ impl Transporter {
                     dur,
                     cross: None,
                     stop: false,
+                    curve: None,
                 })
                 .collect();
             self.route = Some(Route {
@@ -1363,6 +1387,7 @@ impl Transporter {
                 dur: wait,
                 cross: None,
                 stop: true,
+                curve: None,
             },
         );
         self.run_segment(cx);
@@ -1383,8 +1408,12 @@ impl Transporter {
         } else {
             AGV_STEP
         };
+        let path = match (seg.curve, &self.traffic) {
+            (Some((u, v)), Some(traffic)) => Self::lock(traffic).router().leg(u, v),
+            _ => vec![seg.a, seg.b],
+        };
         if seg.dur > 0.0 {
-            cx.trace_travel(vec![seg.a, seg.b], seg.dur);
+            cx.trace_travel(path.clone(), seg.dur);
         }
         if let Some(board) = &self.loads {
             let now = cx.now();
@@ -1397,7 +1426,7 @@ impl Transporter {
             );
         }
         let leg = Leg {
-            path: vec![seg.a, seg.b],
+            path,
             start: cx.now(),
             duration: seg.dur,
         };

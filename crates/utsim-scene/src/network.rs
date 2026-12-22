@@ -5,10 +5,13 @@ use utsim_model::Model;
 use crate::layout;
 
 /// One edge of the path network, in Bevy space.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NetSeg {
     pub a: [f32; 3],
     pub b: [f32; 3],
+    /// The line from `a` to `b` with the curves of the edge, both ends included (two
+    /// points on a straight one).
+    pub line: Vec<[f32; 3]>,
     pub two_way: bool,
     /// Vehicles allowed on the edge at once (AGV traffic control); `None` = unlimited.
     pub capacity: Option<usize>,
@@ -27,12 +30,6 @@ impl NetworkView {
         let Some(net) = &model.network else {
             return Self::default();
         };
-        let at = |name: &str| {
-            net.nodes
-                .iter()
-                .find(|n| n.name == name)
-                .map(|n| layout::to_bevy(n.position))
-        };
         NetworkView {
             nodes: net
                 .nodes
@@ -43,9 +40,12 @@ impl NetworkView {
                 .edges
                 .iter()
                 .filter_map(|e| {
+                    let line: Vec<[f32; 3]> =
+                        net.edge_line(e)?.into_iter().map(layout::to_bevy).collect();
                     Some(NetSeg {
-                        a: at(&e.from)?,
-                        b: at(&e.to)?,
+                        a: line[0],
+                        b: line[line.len() - 1],
+                        line,
                         two_way: e.two_way,
                         capacity: e.capacity,
                     })

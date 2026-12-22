@@ -340,3 +340,34 @@ fn traffic_control_is_deterministic_and_replications_are_independent() {
         close("tempo do 2", tis(r, 2), 20.0);
     }
 }
+
+/// A curved edge under traffic control: one piece, timed along the curve, and its place is
+/// held until the vehicle leaves it.
+#[test]
+fn a_curved_controlled_edge_is_one_place_and_is_timed_along_its_curve() {
+    let net = |capacity: &str| {
+        format!(
+            r#"nodes: [(name: "A", position: (0.0, 0.0, 0.0)), (name: "B", position: (10.0, 10.0, 0.0))],
+               edges: [(from: "A", to: "B", capacity: {capacity},
+                        via: [(at: (10.0, 0.0, 0.0), radius: Some(4.0))])]"#
+        )
+    };
+    let from = "(0.0, 0.0, 0.0)";
+    let to = "(10.0, 10.0, 0.0)";
+    let len = 12.0 + 2.0 * std::f64::consts::PI;
+    let both = [veh(from, to, 0.0), veh(from, to, 0.0)];
+    let arrived = |capacity: &str, stop: f64| {
+        let r = run(&model_text(&net(capacity), &both, stop));
+        ["out_1", "out_2"]
+            .iter()
+            .map(|n| r.block(n).unwrap().input)
+            .sum::<u64>()
+    };
+    // Alone on the lane each one takes `len`: nobody arrives before it.
+    assert_eq!(arrived("None", len - 0.05), 0);
+    assert_eq!(arrived("None", len + 0.05), 2);
+    // One at a time: the second leaves when the first gets to B.
+    assert_eq!(arrived("Some(1)", len + 0.05), 1);
+    assert_eq!(arrived("Some(1)", 2.0 * len - 0.05), 1);
+    assert_eq!(arrived("Some(1)", 2.0 * len + 0.05), 2);
+}

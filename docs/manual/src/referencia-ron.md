@@ -296,6 +296,7 @@ network: Some((
 | `edges[].from`, `edges[].to` | obrigatórios, nós existentes |
 | `edges[].two_way` | `true` |
 | `edges[].capacity` | ilimitada |
+| `edges[].via` | `[]` | pontos entre os dois nós, com raio de curva opcional: `[(at: (10.0, 0.0, 0.0), radius: Some(4.0))]` |
 | `generated` | nenhum | só na rede gerada por `utsim rede gerar`: `(fingerprint: "fnv1a64:...", clearance: 0.9)` |
 
 A rede precisa permitir ir de qualquer nó a qualquer outro.

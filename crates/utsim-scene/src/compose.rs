@@ -1205,10 +1205,12 @@ impl Scene {
             .network
             .segments
             .iter()
-            .map(|s| Segment {
-                from: layout::to_model(s.a),
-                to: layout::to_model(s.b),
-                capacity: s.capacity,
+            .flat_map(|s| {
+                s.line.windows(2).map(|w| Segment {
+                    from: layout::to_model(w[0]),
+                    to: layout::to_model(w[1]),
+                    capacity: s.capacity,
+                })
             })
             .collect();
         for s in &network {

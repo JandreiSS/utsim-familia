@@ -278,10 +278,12 @@ network: Some((
 | `edges` | obrigatório | arestas `from` e `to` |
 | `two_way` | `true` | a aresta pode ser percorrida nos dois sentidos |
 | `capacity` | ilimitada | quantos veículos cabem na aresta ao mesmo tempo (usado pelos AGVs) |
+| `via` | nenhum | pontos por onde a aresta passa entre os dois nós, na ordem de `from` para `to`: `(at: (x, y, z), radius: Some(3.0))`. O `radius` (m) arredonda a quina; ausente, a quina é viva |
 
 Regras:
 
-- o comprimento de uma aresta é a distância em linha reta entre os seus nós;
+- o comprimento de uma aresta reta é a distância entre os seus nós; o de uma aresta com `via` é o da linha com as curvas, que o veículo percorre. O raio diminui quando não cabe: a curva não passa da metade de nenhum dos dois trechos;
+- a aresta com curvas continua sendo **uma** aresta: a `capacity` vale para ela inteira;
 - as viagens seguem o menor caminho. Em empate, vale o que passa antes pelos nós listados primeiro, o que mantém o resultado determinístico;
 - um ponto fora da rede entra e sai pelo **nó mais próximo**, em linha reta;
 - arestas de mão única são permitidas. A rede precisa permitir ir de qualquer nó a qualquer outro, senão o `utsim check` recusa.

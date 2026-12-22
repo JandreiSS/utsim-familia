@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use utsim_core::task::distance;
+use utsim_core::task::{distance, path_length};
 use utsim_model::{Model, ObjectKind};
 use utsim_objects::network::{EdgeDef, NetworkDef, NodeDef};
 
@@ -174,10 +174,13 @@ pub(crate) fn remove_edge(model: &mut Model, from: &str, to: &str) -> Result<(),
     Ok(())
 }
 
-/// Length of the edge `from -> to` (straight line between its nodes).
+/// Length of the edge `from -> to`, along its curves.
 pub fn edge_length(net: &NetworkDef, from: &str, to: &str) -> Option<f64> {
-    let at = |n: &str| net.nodes.iter().find(|x| x.name == n).map(|x| x.position);
-    Some(distance(at(from)?, at(to)?))
+    let edge = edge_index(net, from, to).map(|i| &net.edges[i]);
+    match edge {
+        Some(e) => Some(path_length(&net.edge_line(e)?)),
+        None => Some(distance(net.position(from)?, net.position(to)?)),
+    }
 }
 
 /// The node a point enters and leaves the network by: the nearest one, ties going to
@@ -295,6 +298,7 @@ mod tests {
             to: to.into(),
             two_way,
             capacity: None,
+            via: Vec::new(),
         })
     }
 
@@ -379,6 +383,7 @@ mod tests {
                 to: "c".into(),
                 two_way: true,
                 capacity: Some(0),
+                via: Vec::new(),
             }))
             .is_err()
         );
@@ -448,6 +453,7 @@ mod tests {
             to: "a".into(),
             two_way: false,
             capacity: Some(2),
+            via: Vec::new(),
         };
         doc.apply(Command::SetEdge {
             from: "a".into(),
@@ -471,6 +477,7 @@ mod tests {
             to: "a".into(),
             edge: EdgeDef {
                 capacity: Some(0),
+                via: Vec::new(),
                 ..one_way.clone()
             },
         };

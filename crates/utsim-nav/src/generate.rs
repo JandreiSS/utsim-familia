@@ -104,6 +104,7 @@ pub fn generate_network(grid: &NavGrid, points: &[(String, Pt)]) -> Generated {
                     to: nodes[b].name.clone(),
                     two_way: true,
                     capacity: None,
+                    via: Vec::new(),
                 });
             }
         }

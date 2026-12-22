@@ -3,6 +3,7 @@
 mod combiner;
 mod conveyor;
 pub mod crane;
+pub mod curva;
 mod dispatcher;
 pub mod loads;
 pub mod network;

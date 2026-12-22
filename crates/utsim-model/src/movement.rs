@@ -694,7 +694,14 @@ impl Model {
             let (Some(a), Some(b)) = (pos.get(e.from.as_str()), pos.get(e.to.as_str())) else {
                 continue;
             };
-            let hit = bare.crossed([a[0], a[1]], [b[0], b[1]]);
+            let mut hit: Vec<&str> = Vec::new();
+            for w in e.line(*a, *b).windows(2) {
+                for name in bare.crossed([w[0][0], w[0][1]], [w[1][0], w[1][1]]) {
+                    if !hit.contains(&name) {
+                        hit.push(name);
+                    }
+                }
+            }
             if !hit.is_empty() {
                 out.push(format!(
                     "o trecho {} → {} da rede cruza '{}': mova os nós ou gere a rede de novo",

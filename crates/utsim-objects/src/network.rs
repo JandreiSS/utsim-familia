@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use utsim_core::Router;
 use utsim_core::task::{StraightLine, distance};
 
+use crate::curva::{self, P3, PathNode};
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NodeDef {
     pub name: String,
@@ -25,6 +27,41 @@ pub struct EdgeDef {
     /// `None` = unlimited (vehicles pass through each other).
     #[serde(default)]
     pub capacity: Option<usize>,
+    /// Points the edge passes through between its two nodes, in order from `from` to `to`
+    /// (absolute positions), each with an optional curve radius. Empty: a straight edge.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<PathNode>,
+}
+
+impl EdgeDef {
+    /// The same way described from the other end (`to -> from`).
+    pub fn reversed(&self) -> EdgeDef {
+        let mut e = self.clone();
+        std::mem::swap(&mut e.from, &mut e.to);
+        e.via.reverse();
+        e
+    }
+
+    /// The edge as a drawn path: node `a`, the points of `via`, node `b`.
+    pub fn path(&self, a: P3, b: P3) -> Vec<PathNode> {
+        let mut out = Vec::with_capacity(self.via.len() + 2);
+        out.push(PathNode::new(a));
+        out.extend(self.via.iter().cloned());
+        out.push(PathNode::new(b));
+        out
+    }
+
+    /// The line really travelled from `a` to `b` (curves sampled), both ends included.
+    pub fn line(&self, a: P3, b: P3) -> Vec<P3> {
+        if self.via.is_empty() {
+            return vec![a, b];
+        }
+        let mut out = curva::sample(&self.path(a, b));
+        if out.len() < 2 {
+            out = vec![a, b];
+        }
+        out
+    }
 }
 
 fn yes() -> bool {
@@ -51,6 +88,19 @@ pub struct GeneratedNet {
 }
 
 impl NetworkDef {
+    /// Position of the node called `name`.
+    pub fn position(&self, name: &str) -> Option<P3> {
+        self.nodes
+            .iter()
+            .find(|n| n.name == name)
+            .map(|n| n.position)
+    }
+
+    /// The line of `edge` with its curves; `None` when one of its nodes does not exist.
+    pub fn edge_line(&self, edge: &EdgeDef) -> Option<Vec<P3>> {
+        Some(edge.line(self.position(&edge.from)?, self.position(&edge.to)?))
+    }
+
     /// Names unique, edges between existing nodes, and every node able to reach every
     /// other one (one-way loops are fine); messages in Portuguese.
     pub fn validate(&self) -> Vec<String> {
@@ -69,6 +119,21 @@ impl NetworkDef {
                         e.from, e.to
                     ));
                 }
+            }
+            if e.via.iter().any(|p| !p.at.iter().all(|v| v.is_finite())) {
+                errors.push(format!(
+                    "network: aresta {} -> {}: as coordenadas dos pontos da via precisam ser finitas",
+                    e.from, e.to
+                ));
+            }
+            if e.via
+                .iter()
+                .any(|p| p.radius.is_some_and(|r| !(r.is_finite() && r >= 0.0)))
+            {
+                errors.push(format!(
+                    "network: aresta {} -> {}: o raio da curva deve ser um número ≥ 0 (metros)",
+                    e.from, e.to
+                ));
             }
         }
         // Only meaningful when the references above are sound.
@@ -96,10 +161,13 @@ impl NetworkDef {
     }
 }
 
-/// Directed graph with Euclidean edge lengths; indices follow `NetworkDef::nodes`.
+/// Directed graph with the real edge lengths (along the curves); indices follow
+/// `NetworkDef::nodes`.
 struct Graph {
     /// `adj[u]` = `(v, length)` in edge-definition order.
     adj: Vec<Vec<(usize, f64)>>,
+    /// The line of each `(u, v)` whose shortest edge has points in between.
+    curves: HashMap<(usize, usize), (f64, Vec<P3>)>,
 }
 
 impl Graph {
@@ -109,18 +177,28 @@ impl Graph {
             index.entry(n.name.as_str()).or_insert(i);
         }
         let mut adj = vec![Vec::new(); def.nodes.len()];
+        // The shortest edge of each direction, first in the file on ties (as Dijkstra).
+        let mut best: HashMap<(usize, usize), (f64, Vec<P3>)> = HashMap::new();
         for e in &def.edges {
             let (Some(&a), Some(&b)) = (index.get(e.from.as_str()), index.get(e.to.as_str()))
             else {
                 continue;
             };
-            let len = distance(def.nodes[a].position, def.nodes[b].position);
-            adj[a].push((b, len));
+            let line = e.line(def.nodes[a].position, def.nodes[b].position);
+            let len = curva::length3(&line);
+            let mut add = |u: usize, v: usize, line: Vec<P3>| {
+                adj[u].push((v, len));
+                if best.get(&(u, v)).is_none_or(|(l, _)| len < *l) {
+                    best.insert((u, v), (len, line));
+                }
+            };
             if e.two_way {
-                adj[b].push((a, len));
+                add(b, a, line.iter().rev().copied().collect());
             }
+            add(a, b, line);
         }
-        Graph { adj }
+        best.retain(|_, (_, line)| line.len() > 2);
+        Graph { adj, curves: best }
     }
 
     fn reachable_from(&self, start: usize) -> Vec<bool> {
@@ -156,6 +234,8 @@ pub struct NetworkRouter {
     /// `prev[s][v]` = node before `v` on the shortest path from `s` (`usize::MAX` = none).
     prev: Vec<Vec<usize>>,
     reachable: Vec<Vec<bool>>,
+    /// Edges that are not straight: `(u, v)` -> length and line, both ends included.
+    curves: HashMap<(usize, usize), (f64, Vec<P3>)>,
 }
 
 impl NetworkRouter {
@@ -194,6 +274,23 @@ impl NetworkRouter {
             positions: def.nodes.iter().map(|n| n.position).collect(),
             prev,
             reachable,
+            curves: graph.curves,
+        }
+    }
+
+    /// The line followed from node `u` to its neighbour `v`, both ends included (two
+    /// points on a straight edge).
+    pub fn leg(&self, u: usize, v: usize) -> Vec<P3> {
+        match self.curves.get(&(u, v)) {
+            Some((_, line)) => line.clone(),
+            None => vec![self.positions[u], self.positions[v]],
+        }
+    }
+
+    fn leg_length(&self, u: usize, v: usize) -> f64 {
+        match self.curves.get(&(u, v)) {
+            Some((len, _)) => *len,
+            None => distance(self.positions[u], self.positions[v]),
         }
     }
 
@@ -214,7 +311,7 @@ impl NetworkRouter {
 pub struct NodeRoute {
     /// Node indices (into `NetworkDef::nodes`), at least one.
     pub nodes: Vec<usize>,
-    /// Length of the edge between `nodes[i]` and `nodes[i + 1]`.
+    /// Length of the edge between `nodes[i]` and `nodes[i + 1]`, along its curves.
     pub edge_lengths: Vec<f64>,
 }
 
@@ -246,7 +343,7 @@ impl NetworkRouter {
         nodes.reverse();
         let edge_lengths = nodes
             .windows(2)
-            .map(|w| distance(self.positions[w[0]], self.positions[w[1]]))
+            .map(|w| self.leg_length(w[0], w[1]))
             .collect();
         Some(NodeRoute {
             nodes,
@@ -272,11 +369,18 @@ impl Router for NetworkRouter {
             cur = self.prev[a][cur];
             nodes.push(cur);
         }
+        nodes.reverse();
         let mut path = vec![from];
-        for &i in nodes.iter().rev() {
-            let p = self.positions[i];
+        let mut push = |p: P3| {
             if path.last() != Some(&p) {
                 path.push(p);
+            }
+        };
+        push(self.positions[nodes[0]]);
+        for w in nodes.windows(2) {
+            match self.curves.get(&(w[0], w[1])) {
+                Some((_, line)) => line[1..].iter().for_each(|&p| push(p)),
+                None => push(self.positions[w[1]]),
             }
         }
         if path.last() != Some(&to) {
