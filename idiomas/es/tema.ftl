@@ -22,8 +22,8 @@ arquivos-dica_arquivo = archivo: escriba o haga clic en Examinar…
 arquivos-todos_os_arquivos = Todos los archivos
 
 ## campos.rs: o campo de data. `{limite}` é trocado pelo app, não pelo Fluent
-campos-data_dica = AAAA-MM-DD
-campos-data_invalida = Fecha no válida. Use AAAA-MM-DD (o DD/MM/AAAA).
+campos-data_dica = DD/MM/AAAA
+campos-data_invalida = Fecha no válida. Escríbala como DD/MM/AAAA o elíjala en el calendario.
 campos-data_antes = Esta fecha es anterior a {"{"}limite{"}"}.
 campos-hora_dica = HH:MM
 campos-hora_invalida = Hora no válida. Use HH:MM, de 00:00 a 23:59.
@@ -76,3 +76,32 @@ creditos-nada_achado = Nada con ese nombre.
 creditos-fonte_texto = Los textos de la pantalla, cuando la fuente del sistema no está disponible.
 creditos-fonte_mono = Los números y textos de ancho fijo.
 creditos-fonte_simbolos = Los símbolos y emojis.
+
+## calendario.rs: { $m } é o nome do mês e { $a } o ano
+calendario-escolher = Elegir en el calendario
+calendario-hoje = Hoy
+calendario-limpar = Borrar
+calendario-ano_anterior = Año anterior
+calendario-ano_seguinte = Año siguiente
+calendario-mes_anterior = Mes anterior
+calendario-mes_seguinte = Mes siguiente
+calendario-titulo = { $m } de { $a }
+calendario-mes_1 = enero
+calendario-mes_2 = febrero
+calendario-mes_3 = marzo
+calendario-mes_4 = abril
+calendario-mes_5 = mayo
+calendario-mes_6 = junio
+calendario-mes_7 = julio
+calendario-mes_8 = agosto
+calendario-mes_9 = septiembre
+calendario-mes_10 = octubre
+calendario-mes_11 = noviembre
+calendario-mes_12 = diciembre
+calendario-dom = dom
+calendario-seg = lun
+calendario-ter = mar
+calendario-qua = mié
+calendario-qui = jue
+calendario-sex = vie
+calendario-sab = sáb

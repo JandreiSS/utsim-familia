@@ -23,7 +23,7 @@ arquivos-todos_os_arquivos = All files
 
 ## campos.rs: o campo de data. `{limite}` é trocado pelo app, não pelo Fluent
 campos-data_dica = YYYY-MM-DD
-campos-data_invalida = Invalid date. Use YYYY-MM-DD (or DD/MM/YYYY).
+campos-data_invalida = Invalid date. Write it as YYYY-MM-DD or pick it in the calendar.
 campos-data_antes = This date comes before {"{"}limite{"}"}.
 campos-hora_dica = HH:MM
 campos-hora_invalida = Invalid time. Use HH:MM, from 00:00 to 23:59.
@@ -76,3 +76,32 @@ creditos-nada_achado = Nothing with that name.
 creditos-fonte_texto = The text on the screen, when the system font is not available.
 creditos-fonte_mono = Fixed-width numbers and text.
 creditos-fonte_simbolos = The symbols and emoji.
+
+## calendario.rs: { $m } é o nome do mês e { $a } o ano
+calendario-escolher = Pick in the calendar
+calendario-hoje = Today
+calendario-limpar = Clear
+calendario-ano_anterior = Previous year
+calendario-ano_seguinte = Next year
+calendario-mes_anterior = Previous month
+calendario-mes_seguinte = Next month
+calendario-titulo = { $m } { $a }
+calendario-mes_1 = January
+calendario-mes_2 = February
+calendario-mes_3 = March
+calendario-mes_4 = April
+calendario-mes_5 = May
+calendario-mes_6 = June
+calendario-mes_7 = July
+calendario-mes_8 = August
+calendario-mes_9 = September
+calendario-mes_10 = October
+calendario-mes_11 = November
+calendario-mes_12 = December
+calendario-dom = Sun
+calendario-seg = Mon
+calendario-ter = Tue
+calendario-qua = Wed
+calendario-qui = Thu
+calendario-sex = Fri
+calendario-sab = Sat

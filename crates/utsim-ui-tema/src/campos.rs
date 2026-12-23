@@ -1,7 +1,8 @@
 //! Campos de formulário comuns aos apps da família.
 //!
-//! [`CampoData`]: uma data guardada como texto `AAAA-MM-DD`. Aceita também `DD/MM/AAAA`
-//! (e `D/M/AAAA`), que vira `AAAA-MM-DD` quando o campo perde o foco. Data inválida, ou
+//! [`CampoData`]: uma data guardada como texto `AAAA-MM-DD`, mostrada no formato da língua
+//! (`DD/MM/AAAA`; em inglês, `AAAA-MM-DD`) e com um calendário ao lado
+//! ([`crate::calendario`]). Aceita os dois formatos (e `D/M/AAAA`). Data inválida, ou
 //! antes do limite dado, ganha borda vermelha e a explicação no hover. Vazio é válido (a
 //! data ainda não foi marcada).
 //!
@@ -24,6 +25,8 @@
 use std::fmt;
 
 use egui::{Response, Stroke, Ui};
+
+use crate::calendario::{self, dt};
 
 /// Uma data do calendário (sem hora).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -188,8 +191,8 @@ impl<'a> CampoData<'a> {
         }
     }
 
-    /// Desenha o campo. `changed()` vale também quando o texto foi normalizado para
-    /// `AAAA-MM-DD` ao perder o foco.
+    /// Desenha o campo e o botão do calendário. A resposta é a do campo; `changed()` vale
+    /// também para a escolha no calendário e para o texto normalizado para `AAAA-MM-DD`.
     pub fn mostrar(self, ui: &mut Ui) -> Response {
         let CampoData {
             texto,
@@ -201,14 +204,26 @@ impl<'a> CampoData<'a> {
         let hover = match situacao {
             Situacao::Invalida => Some(textos.invalida.to_string()),
             Situacao::AntesDoLimite(_) => {
-                let l = limite.map(|l| l.to_string()).unwrap_or_default();
+                let l = limite.map(|l| dt(&l.to_string())).unwrap_or_default();
                 Some(textos.antes.replace("{limite}", &l))
             }
             _ => None,
         };
-        desenhar(ui, texto, textos.dica, largura, hover, |t| {
-            Data::ler(t).map(|d| d.to_string())
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let mut resp = calendario::escrever(ui, texto, largura, textos.dica, hover);
+            let nome = crate::texto::tx("calendario-escolher");
+            let botao = ui.button("📅").on_hover_text(nome);
+            calendario::nomear(&botao, nome);
+            if let Some(novo) = calendario::calendario(ui, &botao, Data::ler(texto), limite)
+                && *texto != novo
+            {
+                *texto = novo;
+                resp.mark_changed();
+            }
+            resp
         })
+        .inner
     }
 }
 
