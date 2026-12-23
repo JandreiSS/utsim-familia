@@ -259,10 +259,15 @@ impl Abertura<'_> {
         let w = (largura - espaco * (colunas as f32 - 1.0)) / colunas as f32;
         let mut escolha = None;
         for linha in self.acoes.chunks(colunas) {
+            // Os cartões da mesma linha têm a altura do que tem mais texto.
+            let altura = linha
+                .iter()
+                .map(|a| altura_do_cartao(ui, a, w))
+                .fold(ALTURA_CARTAO, f32::max);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = espaco;
                 for a in linha {
-                    if cartao(ui, a, self.cor, w) {
+                    if cartao(ui, a, self.cor, vec2(w, altura)) {
                         escolha = Some(Escolha::Acao(a.id));
                     }
                 }
@@ -485,10 +490,55 @@ fn quadro(ui: &Ui) -> egui::Frame {
         .inner_margin(egui::Margin::same(14))
 }
 
+/// A menor altura de um cartão de ação.
+const ALTURA_CARTAO: f32 = 92.0;
+/// Do começo do cartão ao texto (a margem, o ícone e o espaço), e do texto ao fim dele.
+const ANTES_DO_TEXTO: f32 = 78.0;
+const DEPOIS_DO_TEXTO: f32 = 14.0;
+
+fn largura_do_texto(largura: f32) -> f32 {
+    (largura - ANTES_DO_TEXTO - DEPOIS_DO_TEXTO).max(40.0)
+}
+
+/// O título (numa linha) e a descrição (em quantas linhas precisar) de um cartão.
+fn textos_do_cartao(
+    ui: &Ui,
+    a: &Acao<'_>,
+    largura: f32,
+) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>) {
+    let (v, p, w) = (ui.visuals(), ui.painter(), largura_do_texto(largura));
+    let cor_titulo = if a.bloqueio.is_none() {
+        v.strong_text_color()
+    } else {
+        v.weak_text_color()
+    };
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        a.titulo.to_string(),
+        FontId::proportional(17.0),
+        cor_titulo,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(w);
+    let desc = p.layout(
+        a.descricao.to_string(),
+        FontId::proportional(13.0),
+        v.weak_text_color(),
+        w,
+    );
+    (p.layout_job(job), desc)
+}
+
+/// A altura em que o texto do cartão cabe inteiro.
+fn altura_do_cartao(ui: &Ui, a: &Acao<'_>, largura: f32) -> f32 {
+    let (titulo, desc) = textos_do_cartao(ui, a, largura);
+    (titulo.size().y + 4.0 + desc.size().y + 24.0)
+        .ceil()
+        .max(ALTURA_CARTAO)
+}
+
 /// Um cartão de ação. Devolve `true` no clique.
-fn cartao(ui: &mut Ui, a: &Acao<'_>, cor: Color32, largura: f32) -> bool {
+fn cartao(ui: &mut Ui, a: &Acao<'_>, cor: Color32, tamanho: Vec2) -> bool {
     let ativa = a.bloqueio.is_none();
-    let altura = 92.0;
+    let (largura, altura) = (tamanho.x, tamanho.y);
     let sense = if ativa {
         Sense::click()
     } else {
@@ -538,37 +588,13 @@ fn cartao(ui: &mut Ui, a: &Acao<'_>, cor: Color32, largura: f32) -> bool {
         };
         p.rect_filled(icone, CornerRadius::same(RAIO), fundo_icone);
         pintar_simbolo(p, icone.shrink(12.0), a.simbolo, tinta);
-        let x = icone.right() + 14.0;
-        let w = (r.right() - 14.0 - x).max(40.0);
-        let cor_titulo = if ativa {
-            v.strong_text_color()
-        } else {
-            v.weak_text_color()
-        };
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            a.titulo.to_string(),
-            FontId::proportional(17.0),
-            cor_titulo,
-        );
-        job.wrap = egui::text::TextWrapping::truncate_at_width(w);
-        let titulo = p.layout_job(job);
-        let texto = a.descricao;
-        let desc = p.layout(
-            texto.to_string(),
-            FontId::proportional(13.0),
-            v.weak_text_color(),
-            w,
-        );
-        let total = titulo.size().y + 4.0 + desc.size().y.min(36.0);
+        let (titulo, desc) = textos_do_cartao(ui, a, largura);
+        let x = r.min.x + ANTES_DO_TEXTO;
+        let total = titulo.size().y + 4.0 + desc.size().y;
         let y = r.center().y - total / 2.0;
         let h_titulo = titulo.size().y;
-        p.galley(pos2(x, y), titulo, cor_titulo);
-        let clip = Rect::from_min_max(
-            pos2(x, y + h_titulo + 4.0),
-            pos2(r.right() - 10.0, r.bottom() - 6.0),
-        );
-        p.with_clip_rect(clip)
-            .galley(pos2(x, y + h_titulo + 4.0), desc, v.weak_text_color());
+        p.galley(pos2(x, y), titulo, v.text_color());
+        p.galley(pos2(x, y + h_titulo + 4.0), desc, v.weak_text_color());
     }
     ativa && resp.clicked()
 }
@@ -699,6 +725,22 @@ pub fn lembrar(lista: &mut Vec<String>, caminho: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn o_cartao_cresce_com_o_texto() {
+        let longa = "Uma descrição que precisa de muitas linhas para caber. ".repeat(6);
+        let curta = Acao::nova("a", Simbolo::Novo, "Curta", "Uma linha.");
+        let grande = Acao::nova("b", Simbolo::Novo, "Longa", &longa);
+        let ctx = egui::Context::default();
+        let mut saida = ctx.run_ui(Default::default(), |ui| {
+            assert_eq!(altura_do_cartao(ui, &curta, 300.0), ALTURA_CARTAO);
+            let (titulo, desc) = textos_do_cartao(ui, &grande, 300.0);
+            let texto = titulo.size().y + 4.0 + desc.size().y;
+            assert!(texto > ALTURA_CARTAO);
+            assert!(altura_do_cartao(ui, &grande, 300.0) >= texto + 20.0);
+        });
+        saida.textures_delta.clear();
+    }
 
     #[test]
     fn recentes_sem_repetir() {
