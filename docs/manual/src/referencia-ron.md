@@ -263,6 +263,7 @@ Precisa de `size` (curso da ponte, vão, altura útil). Veja [Ponte rolante](pon
 | `speed` | obrigatório (maior que 0) |
 | `item_length` | obrigatório (maior que 0 e no máximo `length`) |
 | `accumulating` | `true` |
+| `entry` (`entrada`) | `Connection`: quem entra primeiro numa junção (`Connection`, `Oldest`, `Alternate` ou `Priority(["ramo"])`) |
 
 ### `Rack`
 

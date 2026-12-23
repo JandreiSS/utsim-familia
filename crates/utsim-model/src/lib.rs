@@ -7,6 +7,7 @@ mod crane;
 pub use crane::{CraneControl, LoadZone};
 pub mod csv;
 pub mod dados;
+mod entrada;
 pub mod environment;
 pub mod espera;
 pub mod experiment;
@@ -31,6 +32,7 @@ pub mod teams;
 pub mod trajeto;
 mod warnings;
 
+pub use entrada::EntryOrder;
 pub use espera::{WaitingArea, WaitingKind};
 pub use line::SYMBOL_IDS;
 pub use maintenance::{DowntimeDef, Every, OeeDef, PreventiveDef};
@@ -656,6 +658,13 @@ pub enum ObjectKind {
         /// Items queue up at the end when blocked (true) or the whole belt stops (false).
         #[serde(default = "yes")]
         accumulating: bool,
+        /// Quem entra primeiro quando mais de um ramo espera (junção).
+        #[serde(
+            default,
+            skip_serializing_if = "EntryOrder::is_connection",
+            alias = "entrada"
+        )]
+        entry: EntryOrder,
         /// Trajeto desenhado por nós (ver [`trajeto`]): com ele, o comprimento é o do
         /// trajeto em 3D e as pontas são o primeiro e o último nó.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1412,8 +1421,24 @@ impl Model {
                     speed,
                     item_length,
                     route,
+                    entry,
                     ..
                 } => {
+                    if let EntryOrder::Priority(first) = entry {
+                        for (k, name) in first.iter().enumerate() {
+                            if first[..k].contains(name) {
+                                errors.push(format!(
+                                    "{}: entry repete o ramo '{name}': deixe cada um uma vez só",
+                                    obj.name
+                                ));
+                            } else if !self.objects.iter().any(|o| o.name == *name) {
+                                errors.push(format!(
+                                    "{}: entry cita '{name}', que não existe: use o nome de um objeto ligado na entrada",
+                                    obj.name
+                                ));
+                            }
+                        }
+                    }
                     let positive = |v: f64| v.is_finite() && v > 0.0;
                     if !(positive(*length) && positive(*speed) && positive(*item_length)) {
                         errors.push(format!(
@@ -2192,6 +2217,11 @@ impl Model {
         }
         for (from, to) in &self.connections {
             sim.connect(ids[from.as_str()], ids[to.as_str()]);
+        }
+        for obj in &self.objects {
+            if let ObjectKind::Conveyor { entry, .. } = &obj.kind {
+                sim.set_entry_rule(ids[obj.name.as_str()], self.entry_rule(&obj.name, entry));
+            }
         }
         // Flows run as extra blocks after the objects (their ids follow object order).
         let objects: HashMap<String, BlockId> =

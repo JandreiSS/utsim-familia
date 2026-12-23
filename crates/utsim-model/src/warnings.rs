@@ -147,6 +147,7 @@ impl Model {
             }
         }
         out.extend(crate::dados::warnings(self));
+        self.entry_warnings(&mut out);
         self.maintenance_warnings(&mut out);
         self.people_warnings(&mut out);
         self.crane_warnings(&mut out);

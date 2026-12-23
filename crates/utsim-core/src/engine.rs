@@ -114,6 +114,23 @@ struct Pending {
     port: Option<usize>,
     /// Order among the released items ([`Ctx::release_ranked`]); `None` for the others.
     rank: Option<f64>,
+    /// When the item was released: how long it has waited to leave.
+    since: Time,
+}
+
+/// Which input goes first when several blocks wait to send to the same one
+/// ([`Simulation::set_entry_rule`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum EntryRule {
+    /// Connection order: the input connected first always goes first.
+    #[default]
+    Connection,
+    /// The input whose item has waited the longest (ties: connection order).
+    Oldest,
+    /// The inputs take turns; one with nothing waiting is skipped.
+    Alternate,
+    /// These input ports in this order, then the others in connection order.
+    Priority(Vec<usize>),
 }
 
 #[derive(Default)]
@@ -188,6 +205,9 @@ struct BlockRuntime {
     series: Vec<SeriesPoint>,
     rng: SimRng,
     rr_next: usize,
+    entry: EntryRule,
+    /// Input port of the last item sent here (`EntryRule::Alternate`).
+    entry_last: Option<usize>,
     dirty: bool,
     /// Layout position, used for travel distances.
     position: [f64; 3],
@@ -1213,6 +1233,7 @@ impl Ctx<'_> {
             item: id,
             port,
             rank: None,
+            since: core.now,
         }
     }
 }
@@ -1359,6 +1380,8 @@ impl Simulation {
             series: Vec::new(),
             rng: rng::stream(self.config.seed, self.config.replication, id.0 as u64),
             rr_next: 0,
+            entry: EntryRule::default(),
+            entry_last: None,
             dirty: false,
             position: [0.0; 3],
             ends: None,
@@ -1384,6 +1407,11 @@ impl Simulation {
         let in_port = self.core.blocks[to.0].inputs.len();
         self.core.blocks[from.0].outputs.push((to, in_port));
         self.core.blocks[to.0].inputs.push(from);
+    }
+
+    /// Which input of `block` goes first when several wait to send to it.
+    pub fn set_entry_rule(&mut self, block: BlockId, rule: EntryRule) {
+        self.core.blocks[block.0].entry = rule;
     }
 
     /// Enables random breakdowns on a block.
@@ -2419,7 +2447,8 @@ impl Simulation {
                 break;
             }
             let pending = self.core.blocks[from.0].outbox[i];
-            match self.find_destination(from, pending, &mut closed, &mut n_closed) {
+            let mut first = None;
+            match self.find_destination(from, pending, &mut closed, &mut n_closed, &mut first) {
                 Some(to) => {
                     closed.fill(false);
                     n_closed = 0;
@@ -2442,21 +2471,34 @@ impl Simulation {
                         (None, Some(spec)) => self.timed_transfer(pending.item, from, to, spec),
                         (None, None) => self.transfer(pending.item, from, to),
                     }
+                    let (to, in_port) = to;
+                    if self.core.blocks[to.0].entry != EntryRule::Connection {
+                        // Another input may be the next now: the ones refused try again.
+                        self.core.blocks[to.0].entry_last = Some(in_port);
+                        self.reopen(to);
+                    }
                 }
-                None => i += 1,
+                None => {
+                    if let Some(up) = first {
+                        self.core.mark_dirty(up);
+                    }
+                    i += 1;
+                }
             }
         }
         self.closed_outputs = closed;
     }
 
     /// First output (or the drawn one) open for the pending item. Outputs marked in
-    /// `closed` are skipped; refusals that hold for any item are marked there.
+    /// `closed` are skipped; refusals that hold for any item are marked there. `first` gets
+    /// the block that goes before `from` when that is the only reason for a refusal.
     fn find_destination(
         &self,
         from: BlockId,
         pending: Pending,
         closed: &mut [bool],
         n_closed: &mut usize,
+        first: &mut Option<BlockId>,
     ) -> Option<(BlockId, usize)> {
         let outputs = &self.core.blocks[from.0].outputs;
         let item = &self.core.items[pending.item];
@@ -2471,7 +2513,13 @@ impl Simulation {
             let any_item = if rt.stops != 0 || rt.closing || rt.draining {
                 true
             } else if behavior.accepts(item, content, in_port) {
-                return true;
+                match self.entry_winner(to) {
+                    Some(up) if up != from => {
+                        *first = Some(up);
+                        true
+                    }
+                    _ => return true,
+                }
             } else {
                 behavior.accepts_is_item_independent()
             };
@@ -2486,6 +2534,56 @@ impl Simulation {
             None => (0..outputs.len()).find(|&k| open(k)),
         }?;
         Some(outputs[k])
+    }
+
+    /// The input of `to` that goes first by its [`EntryRule`], among the ones with an item
+    /// that could enter now. `None` with the connection order, which needs no choice: the
+    /// inputs are tried in that order.
+    fn entry_winner(&self, to: BlockId) -> Option<BlockId> {
+        let rt = &self.core.blocks[to.0];
+        if rt.entry == EntryRule::Connection {
+            return None;
+        }
+        let content = rt.contents.len() + rt.incoming;
+        let n = rt.inputs.len();
+        let waiting = rt.inputs.iter().enumerate().filter_map(|(port, up)| {
+            let u = &self.core.blocks[up.0];
+            if u.stops != 0 {
+                return None;
+            }
+            let since = u
+                .outbox
+                .iter()
+                .filter(|p| {
+                    p.port.is_none_or(|k| u.outputs.get(k) == Some(&(to, port)))
+                        && self.behaviors[to.0].accepts(&self.core.items[p.item], content, port)
+                })
+                .map(|p| p.since)
+                .min_by(f64::total_cmp)?;
+            let turn = match &rt.entry {
+                EntryRule::Connection | EntryRule::Oldest => 0,
+                EntryRule::Alternate => {
+                    let next = rt.entry_last.map_or(0, |last| last + 1);
+                    (port + n - next % n) % n
+                }
+                EntryRule::Priority(order) => {
+                    order.iter().position(|p| *p == port).unwrap_or(order.len())
+                }
+            };
+            let since = if rt.entry == EntryRule::Oldest {
+                since
+            } else {
+                0.0
+            };
+            Some((turn, since, port, *up))
+        });
+        waiting
+            .min_by(|a, b| {
+                (a.0.cmp(&b.0))
+                    .then(a.1.total_cmp(&b.1))
+                    .then(a.2.cmp(&b.2))
+            })
+            .map(|w| w.3)
     }
 
     fn transfer(&mut self, item: ItemId, from: BlockId, (to, in_port): (BlockId, usize)) {

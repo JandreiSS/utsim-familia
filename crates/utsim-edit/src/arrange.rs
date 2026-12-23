@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use utsim_model::replay::kind_name;
-use utsim_model::{Model, ObjectDef, ObjectKind};
+use utsim_model::{EntryOrder, Model, ObjectDef, ObjectKind};
 
 use crate::Command;
 
@@ -113,6 +113,17 @@ impl Clipboard {
                     operators: Some(op),
                     ..
                 } => op.team = map(&op.team),
+                // The copied branches of a junction keep their priority; the others are not
+                // connected to the copy.
+                ObjectKind::Conveyor {
+                    entry: EntryOrder::Priority(first),
+                    ..
+                } => {
+                    *first = first
+                        .iter()
+                        .filter_map(|n| renames.get(n).cloned())
+                        .collect();
+                }
                 ObjectKind::Dispatcher { team, .. } => {
                     // A transporter belongs to one team only: a copied dispatcher keeps
                     // the copies of its copied members and drops the others.

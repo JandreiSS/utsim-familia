@@ -32,7 +32,7 @@ pub use block::{
     TransferPath,
 };
 pub use dist::Dist;
-pub use engine::{Ctx, Decision, EventId, RunConfig, SimError, Simulation, Step};
+pub use engine::{Ctx, Decision, EntryRule, EventId, RunConfig, SimError, Simulation, Step};
 pub use init::{BlockState, ItemState, StartState, WorkPhase};
 pub use item::{ITEM_TYPE_LABEL, Item, ItemId, Value};
 pub use item_log::ItemRecord;
