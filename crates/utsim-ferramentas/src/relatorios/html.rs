@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 
 use super::pdf::{LINE_W, PALETTE, REFERENCE, SIGNAL, axis, dark, light, range, tone_colours};
 use super::{Block, Chart, ChartKind, Cover, Document, Kpi, Template, Tone};
+use crate::texto::tx;
 
 type Rgb = (f64, f64, f64);
 
@@ -785,9 +786,9 @@ fn cover(c: &Cover, t: &Template) -> String {
     }
     o.push_str("<dl>");
     for (k, v) in [
-        ("Autor", &c.author),
-        ("Data", &c.date),
-        ("Origem dos dados", &c.source),
+        (tx("relatorio-autor"), &c.author),
+        (tx("relatorio-data"), &c.date),
+        (tx("relatorio-origem"), &c.source),
     ] {
         if !v.trim().is_empty() {
             let _ = write!(o, "<dt>{k}</dt><dd>{}</dd>", esc(v));
@@ -826,6 +827,7 @@ nav.toc h2{font-size:16pt;border:0}nav.toc ol{list-style:none;padding:0}nav.toc 
 .cover{break-after:page;height:270mm;overflow:hidden}.band{padding:60pt 42pt 36pt;height:40%;overflow:hidden}.band .icon{width:48pt;height:48pt;display:block;margin-bottom:10pt}\
 .band .app{font-weight:bold;font-size:12pt}.band .co{font-size:10pt}.band h1{font-size:26pt;margin:60pt 0 0}\
 .cbody{padding:20pt 42pt}.cbody .sub{font-size:14pt;color:#595959}.cbody dl{display:grid;grid-template-columns:120pt 1fr;gap:4pt 0;font-size:10pt}.cbody dt{font-weight:bold}.cbody dd{margin:0}\
+figure.pic{margin:0 0 8pt;break-inside:avoid;text-align:center}figure.pic img{max-width:100%;max-height:170mm}figure.pic figcaption{font-size:8.5pt;color:#595959}\
 .pb{break-after:page}\
 @page{size:A4;margin:12mm}\
 @media print{.frame{max-width:none}.frame>thead>tr>td,.frame>tfoot>tr>td,.frame>tbody>tr>td{padding:0 8mm}}\
@@ -842,7 +844,8 @@ pub fn render(doc: &Document, t: &Template, generated: &str) -> String {
     let mut o = String::new();
     let _ = write!(
         o,
-        "<!DOCTYPE html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title><style>:root{{--a:{}}}{CSS}</style></head><body>\n",
+        "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title><style>:root{{--a:{}}}{CSS}</style></head><body>\n",
+        utsim_idiomas::atual().codigo(),
         esc(&doc.title),
         hex(accent)
     );
@@ -872,7 +875,11 @@ pub fn render(doc: &Document, t: &Template, generated: &str) -> String {
     );
     let heads = doc.headings();
     if doc.toc && !heads.is_empty() {
-        o.push_str("<nav class=\"toc\"><h2>Sumário</h2><ol>");
+        let _ = write!(
+            o,
+            "<nav class=\"toc\"><h2>{}</h2><ol>",
+            esc(tx("relatorio-sumario"))
+        );
         for (i, h) in heads.iter().enumerate() {
             let _ = write!(o, "<li><a href=\"#sec-{}\">{}</a></li>", i + 1, esc(h));
         }
@@ -928,6 +935,15 @@ pub fn render(doc: &Document, t: &Template, generated: &str) -> String {
             }
             Block::PageBreak => o.push_str("<div class=\"pb\"></div>\n"),
             Block::Chart(c) => o.push_str(&chart(c, accent)),
+            Block::Image { png, caption } => {
+                let _ = writeln!(
+                    o,
+                    "<figure class=\"pic\"><img alt=\"{}\" src=\"data:image/png;base64,{}\"><figcaption>{}</figcaption></figure>",
+                    esc(caption),
+                    base64(png),
+                    esc(caption)
+                );
+            }
             Block::Callout { tone, title, text } => o.push_str(&callout(*tone, title, text)),
             Block::KpiCards(v) => o.push_str(&kpis(v, accent)),
             Block::Ishikawa { effect, categories } => {

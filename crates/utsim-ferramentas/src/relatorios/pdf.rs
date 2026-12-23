@@ -6,7 +6,8 @@
 
 use std::fmt::Write as _;
 
-use super::{Block, Chart, ChartKind, Cover, Document, Kpi, Template, Tone};
+use super::{Block, Chart, ChartKind, Cover, Document, Kpi, PngInfo, Template, Tone, png_info};
+use crate::texto::{fx, tx, vx};
 
 const MARGIN: f64 = 42.0;
 const HEADER_H: f64 = 26.0;
@@ -222,6 +223,14 @@ enum Op {
         h: f64,
         rgb: (f64, f64, f64),
     },
+    /// The picture `index` of the layout.
+    Image {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        index: usize,
+    },
 }
 
 const BLACK: (f64, f64, f64) = (0.0, 0.0, 0.0);
@@ -237,6 +246,7 @@ struct Layout {
     plain: Vec<bool>,
     /// Page (from 1) of each heading, in order.
     heading_pages: Vec<usize>,
+    images: Vec<PngInfo>,
 }
 
 impl Layout {
@@ -696,9 +706,9 @@ impl Layout {
             self.y -= 18.0;
         }
         let kv: Vec<(&str, &str)> = [
-            ("Autor", c.author.as_str()),
-            ("Data", c.date.as_str()),
-            ("Origem dos dados", c.source.as_str()),
+            (tx("relatorio-autor"), c.author.as_str()),
+            (tx("relatorio-data"), c.date.as_str()),
+            (tx("relatorio-origem"), c.source.as_str()),
         ]
         .into_iter()
         .filter(|(_, v)| !v.trim().is_empty())
@@ -721,7 +731,7 @@ impl Layout {
     fn toc(&mut self, entries: &[(String, usize)]) {
         let accent = self.accent;
         let inner = self.inner();
-        self.lines(MARGIN, inner, 16.0, true, accent, "Sumário");
+        self.lines(MARGIN, inner, 16.0, true, accent, tx("relatorio-sumario"));
         self.y -= 10.0;
         for (s, p) in entries {
             self.need(16.0);
@@ -740,6 +750,25 @@ impl Layout {
             }
             self.text(MARGIN + inner - nw, 10.0, false, BLACK, &num);
         }
+    }
+
+    /// A picture as wide as the text, or less when it would take over 60 % of the page.
+    fn image(&mut self, png: &[u8], caption: &str) {
+        let Some(info) = png_info(png) else { return };
+        let ratio = f64::from(info.height) / f64::from(info.width);
+        let w = self.inner().min(self.h * 0.6 / ratio);
+        let h = w * ratio;
+        self.need(h + 18.0);
+        let (x, y) = (MARGIN + (self.inner() - w) / 2.0, self.y - h);
+        let index = self.images.len();
+        self.images.push(info);
+        self.op(Op::Image { x, y, w, h, index });
+        self.y = y - 2.0;
+        if !caption.is_empty() {
+            let inner = self.inner();
+            self.lines(MARGIN, inner, 8.5, false, GREY, caption);
+        }
+        self.y -= 8.0;
     }
 
     fn callout(&mut self, tone: Tone, title: &str, text: &str) {
@@ -1236,6 +1265,7 @@ fn keep_with(next: Option<&Block>) -> f64 {
         Some(Block::Ishikawa { .. }) => 220.0,
         Some(Block::RiskMatrix { rows, .. }) => 40.0 + 34.0 * rows.len() as f64,
         Some(Block::KpiCards(_)) => 70.0,
+        Some(Block::Image { .. }) => 260.0,
         Some(Block::Table { .. }) | Some(Block::Callout { .. }) => 50.0,
         Some(_) => 24.0,
         None => 0.0,
@@ -1269,6 +1299,7 @@ fn lay_out_with(doc: &Document, t: &Template, toc: Option<&[(String, usize)]>) -
         y: 0.0,
         plain: Vec::new(),
         heading_pages: Vec::new(),
+        images: Vec::new(),
     };
     l.new_page();
     if let Some(c) = &doc.cover {
@@ -1373,6 +1404,7 @@ fn lay_out_with(doc: &Document, t: &Template, toc: Option<&[(String, usize)]>) -
             Block::Space(p) => l.y -= p,
             Block::PageBreak => l.new_page(),
             Block::Chart(c) => l.chart(c),
+            Block::Image { png, caption } => l.image(png, caption),
             Block::Callout { tone, title, text } => l.callout(*tone, title, text),
             Block::KpiCards(v) => l.kpi_cards(v),
             Block::Ishikawa { effect, categories } => l.ishikawa(effect, categories),
@@ -1521,6 +1553,16 @@ fn page_content(
                     num(*h)
                 );
             }
+            Op::Image { x, y, w, h, index } => {
+                let _ = writeln!(
+                    c,
+                    "q {} 0 0 {} {} {} cm /Im{index} Do Q",
+                    num(*w),
+                    num(*h),
+                    num(*x),
+                    num(*y)
+                );
+            }
             Op::Frame { x, y, w, h } => {
                 let _ = writeln!(
                     c,
@@ -1550,7 +1592,10 @@ fn page_content(
             format!("{} · {}", t.footer, generated)
         };
         text(&mut c, MARGIN, fy, 7.5, false, GREY, &left);
-        let pn = format!("página {} de {}", page + 1, pages);
+        let pn = fx(
+            "relatorio-pagina",
+            &[("n", vx(&(page + 1))), ("total", vx(&pages))],
+        );
         let pw = width(&pn, 7.5, false);
         text(&mut c, w - MARGIN - pw, fy, 7.5, false, GREY, &pn);
     }
@@ -1580,11 +1625,20 @@ pub fn render(doc: &Document, t: &Template, generated: &str) -> Vec<u8> {
         )
         .into_bytes(),
     );
+    // The pictures come after the pages, and every page may use any of them.
+    let pictures = if l.images.is_empty() {
+        String::new()
+    } else {
+        let v: Vec<String> = (0..l.images.len())
+            .map(|k| format!("/Im{k} {} 0 R", 6 + 2 * n + k))
+            .collect();
+        format!(" /XObject << {} >>", v.join(" "))
+    };
     for (i, ops) in l.pages.iter().enumerate() {
         let content = page_content(ops, i, n, doc, t, l.w, l.h, generated, l.plain[i]);
         objs.push(
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {} 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{pictures} >> /Contents {} 0 R >>",
                 num(l.w),
                 num(l.h),
                 7 + 2 * i
@@ -1594,6 +1648,20 @@ pub fn render(doc: &Document, t: &Template, generated: &str) -> Vec<u8> {
         let mut s = format!("<< /Length {} >>\nstream\n", content.len()).into_bytes();
         s.extend(content.as_bytes());
         s.extend(b"endstream");
+        objs.push(s);
+    }
+    for p in &l.images {
+        let mut s = format!(
+            "<< /Type /XObject /Subtype /Image /Width {w} /Height {} /ColorSpace /{} /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors {c} /BitsPerComponent 8 /Columns {w} >> /Length {} >>\nstream\n",
+            p.height,
+            if p.colors == 1 { "DeviceGray" } else { "DeviceRGB" },
+            p.data.len(),
+            w = p.width,
+            c = p.colors,
+        )
+        .into_bytes();
+        s.extend(&p.data);
+        s.extend(b"\nendstream");
         objs.push(s);
     }
     let mut out: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();

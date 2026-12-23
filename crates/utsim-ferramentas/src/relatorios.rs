@@ -71,6 +71,51 @@ pub enum Block {
         colours: Vec<String>,
         marks: Vec<(usize, usize, String)>,
     },
+    /// A picture (a view of the model...) with a line under it. The PNG is embedded as it
+    /// is: 8 bits, RGB or grey, without transparency or interlacing ([`png_info`]).
+    Image {
+        png: Vec<u8>,
+        caption: String,
+    },
+}
+
+/// Size, colours (1 grey, 3 RGB) and compressed data of a PNG a report can embed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PngInfo {
+    pub width: u32,
+    pub height: u32,
+    pub colors: u8,
+    /// The `IDAT` chunks together (a zlib stream with the PNG's line filters).
+    pub data: Vec<u8>,
+}
+
+/// Reads the PNG of a [`Block::Image`]; `None` when it is not one the report can embed.
+pub fn png_info(png: &[u8]) -> Option<PngInfo> {
+    let word = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    if png.get(..8)? != b"\x89PNG\r\n\x1a\n" || png.get(12..16)? != b"IHDR" {
+        return None;
+    }
+    let (width, height) = (word(16)?, word(20)?);
+    let colors = match png.get(24..29)? {
+        [8, 0, 0, 0, 0] => 1,
+        [8, 2, 0, 0, 0] => 3,
+        _ => return None,
+    };
+    let (mut at, mut data) = (8usize, Vec::new());
+    while let Some(len) = word(at) {
+        let body = at + 8;
+        let end = body.checked_add(len as usize)?;
+        if png.get(at + 4..body)? == b"IDAT" {
+            data.extend(png.get(body..end)?);
+        }
+        at = end.checked_add(4)?;
+    }
+    (width > 0 && height > 0 && !data.is_empty()).then_some(PngInfo {
+        width,
+        height,
+        colors,
+        data,
+    })
 }
 
 /// The tone of a [`Block::Callout`].
@@ -261,6 +306,17 @@ impl Document {
         self
     }
 
+    /// A picture; one the reports cannot embed ([`png_info`]) stays out.
+    pub fn image(&mut self, png: Vec<u8>, caption: &str) -> &mut Self {
+        if png_info(&png).is_some() {
+            self.blocks.push(Block::Image {
+                png,
+                caption: caption.into(),
+            });
+        }
+        self
+    }
+
     pub fn callout(&mut self, tone: Tone, title: &str, text: &str) -> &mut Self {
         self.blocks.push(Block::Callout {
             tone,
@@ -338,6 +394,7 @@ impl Document {
                     out.push(title.clone());
                     out.extend(marks.iter().map(|m| m.2.clone()));
                 }
+                Block::Image { caption, .. } => out.push(caption.clone()),
                 Block::Space(_) | Block::PageBreak => {}
             }
         }

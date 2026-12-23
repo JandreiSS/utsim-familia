@@ -416,3 +416,72 @@ fn header_names_the_app_that_made_the_document() {
     let b = pdf::render(&d, &t, "");
     assert!(!b.windows(9).any(|w| w == b"UTSim LSS"));
 }
+
+/// A 2 x 1 RGB picture (red, blue), stored without compression.
+fn tiny_png() -> Vec<u8> {
+    let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
+    let raw = [0u8, 255, 0, 0, 0, 0, 255];
+    let (mut a, mut b) = (1u32, 0u32);
+    for x in raw {
+        a = (a + u32::from(x)) % 65521;
+        b = (b + a) % 65521;
+    }
+    let mut z = vec![0x78, 0x01, 1, 7, 0, 248, 255];
+    z.extend(raw);
+    z.extend(((b << 16) | a).to_be_bytes());
+    let mut head = 2u32.to_be_bytes().to_vec();
+    head.extend(1u32.to_be_bytes());
+    head.extend([8, 2, 0, 0, 0]);
+    for (name, body) in [(b"IHDR", &head), (b"IDAT", &z), (b"IEND", &Vec::new())] {
+        v.extend((body.len() as u32).to_be_bytes());
+        v.extend(name);
+        v.extend(body);
+        v.extend([0; 4]);
+    }
+    v
+}
+
+#[test]
+fn a_picture_goes_into_the_pdf_and_the_html() {
+    let mut d = Document::new("Modelo", "");
+    d.image(tiny_png(), "Vista do modelo");
+    d.image(b"not a picture".to_vec(), "fora");
+    assert_eq!(d.blocks.len(), 1);
+    assert_eq!(
+        png_info(&tiny_png()).map(|p| (p.width, p.height, p.colors)),
+        Some((2, 1, 3))
+    );
+    let bytes = pdf::render(&d, &Template::default(), "");
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("/XObject << /Im0 8 0 R >>"), "{text}");
+    assert!(text.contains("/Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceRGB"));
+    assert!(text.contains("/Im0 Do"));
+    assert!(text.contains("(Vista do modelo)"));
+    let h = html::render(&d, &Template::default(), "");
+    assert!(h.contains("<img alt=\"Vista do modelo\" src=\"data:image/png;base64,iVBORw0KGgo"));
+    // Truncated anywhere, it is refused, never a panic.
+    let whole = tiny_png();
+    for k in 0..whole.len() - 12 {
+        let _ = png_info(&whole[..k]);
+    }
+}
+
+#[test]
+fn the_fixed_words_follow_the_language() {
+    let mut d = Document::new("Model", "");
+    d.toc = true;
+    d.cover = Some(Cover {
+        author: "Ana".into(),
+        ..Cover::default()
+    });
+    d.heading("One");
+    utsim_idiomas::definir_nesta_thread(Some(utsim_idiomas::Idioma::En));
+    let bytes = pdf::render(&d, &Template::default(), "");
+    let h = html::render(&d, &Template::default(), "");
+    utsim_idiomas::definir_nesta_thread(None);
+    let text = String::from_utf8_lossy(&bytes);
+    for w in ["(Author)", "(Contents)", "(page 3 of 3)"] {
+        assert!(text.contains(w), "{w}");
+    }
+    assert!(h.contains("lang=\"en\"") && h.contains("<dt>Author</dt>"));
+}
