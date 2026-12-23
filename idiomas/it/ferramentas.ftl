@@ -37,3 +37,11 @@ ishikawa-metodo = Metodo
 ishikawa-material = Materiale
 ishikawa-medicao = Misura
 ishikawa-meio_ambiente = Ambiente
+
+## relatorios (as palavras fixas do PDF e do HTML)
+
+relatorio-autor = Autore
+relatorio-data = Data
+relatorio-origem = Origine dei dati
+relatorio-sumario = Indice
+relatorio-pagina = pagina { $n } di { $total }
