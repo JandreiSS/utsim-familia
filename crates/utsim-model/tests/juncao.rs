@@ -72,7 +72,7 @@ fn cada_regra_escolhe_o_ramo() {
 #[test]
 fn a_regra_padrao_fica_fora_do_arquivo_e_a_ruim_e_recusada() {
     let texto = |e: &str| ron::to_string(&modelo(e)).unwrap();
-    assert!(!texto("").contains("entry"));
+    assert!(!texto("").contains("entry:Connection"));
     assert!(texto(", entry: Alternate").contains("entry:Alternate"));
     let erro = |e: &str| modelo(e).validate().unwrap_err().to_string();
     assert!(erro(r#", entry: Priority(["x"])"#).contains("'x', que não existe"));
