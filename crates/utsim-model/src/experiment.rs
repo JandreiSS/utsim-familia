@@ -505,7 +505,7 @@ pub fn patch(model: &mut Model, key: &str, text: &str) -> Result<(), ModelError>
         ),
         ObjectKind::Conveyor { .. } => (
             "Conveyor",
-            &["length", "speed", "item_length", "accumulating"],
+            &["length", "speed", "item_length", "accumulating", "entry"],
         ),
         ObjectKind::Rack { .. } => (
             "Rack",
@@ -587,6 +587,7 @@ pub fn patch(model: &mut Model, key: &str, text: &str) -> Result<(), ModelError>
         (ObjectKind::Conveyor { speed, .. }, "speed") => set!(*speed),
         (ObjectKind::Conveyor { item_length, .. }, "item_length") => set!(*item_length),
         (ObjectKind::Conveyor { accumulating, .. }, "accumulating") => set!(*accumulating),
+        (ObjectKind::Conveyor { entry, .. }, "entry") => set!(*entry),
         (ObjectKind::Rack { bays, .. }, "bays") => set!(*bays),
         (ObjectKind::Rack { levels, .. }, "levels") => set!(*levels),
         (ObjectKind::Rack { dwell, .. }, "dwell") => set!(*dwell),

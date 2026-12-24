@@ -34,7 +34,7 @@ use utsim_model::dados::{self, DataInput};
 use utsim_model::experiment::patch;
 use utsim_model::replay::Replay;
 use utsim_model::{
-    Aisle, FloorMarking, Model, ModelError, Movement, ObjectDef, ObjectKind, VisualDef,
+    Aisle, EntryOrder, FloorMarking, Model, ModelError, Movement, ObjectDef, ObjectKind, VisualDef,
 };
 pub use utsim_objects::network::{EdgeDef, NetworkDef, NodeDef};
 use utsim_objects::{CombineMode, SeparateMode};
@@ -620,6 +620,11 @@ fn execute(model: &mut Model, command: &Command) -> Result<(), String> {
             }
             model.connections.retain(|(a, b)| a != name && b != name);
             dados::remove_object(model, name);
+            for o in &mut model.objects {
+                if let ObjectKind::Conveyor { entry, .. } = &mut o.kind {
+                    entry.remove(name);
+                }
+            }
             // A time measurement needs both of its ends.
             model.spans.retain(|m| &m.from != name && &m.to != name);
         }
@@ -645,6 +650,11 @@ fn execute(model: &mut Model, command: &Command) -> Result<(), String> {
             }
             fluids::rename_object(model, from, to);
             dados::rename_object(model, from, to);
+            for o in &mut model.objects {
+                if let ObjectKind::Conveyor { entry, .. } = &mut o.kind {
+                    entry.rename(from, to);
+                }
+            }
             for span in &mut model.spans {
                 for end in [&mut span.from, &mut span.to] {
                     if end == from {
@@ -1168,6 +1178,7 @@ pub fn template(kind: &str, name: &str, position: [f64; 3]) -> Option<ObjectDef>
             speed: 1.0,
             item_length: 1.0,
             accumulating: true,
+            entry: EntryOrder::default(),
             route: None,
         },
         "Rack" => ObjectKind::Rack {

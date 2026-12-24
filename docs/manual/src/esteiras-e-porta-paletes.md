@@ -15,8 +15,26 @@ A esteira é um transportador contínuo e fixo. Ela leva os itens de uma ponta �
 | `speed` | obrigatório | velocidade da correia |
 | `item_length` | obrigatório | espaço que cada item ocupa na correia |
 | `accumulating` | `true` | `true`: os itens se acumulam no fim quando a saída bloqueia. `false`: a correia inteira para |
+| `entry` | `Connection` | quem entra primeiro quando mais de um ramo espera ([junção](#junção-quem-entra-primeiro)) |
 
 Os três primeiros precisam ser maiores que 0, e `item_length` não pode passar de `length`.
+
+### Junção: quem entra primeiro
+
+Quando duas ou mais esteiras (ou filas, ou máquinas) entregam na mesma esteira, os itens disputam a vaga na entrada. O campo `entry` diz quem passa:
+
+| Regra | Quem entra |
+|---|---|
+| `Connection` (`Ligacao`) | o ramo ligado primeiro, sempre que tiver item esperando. É o padrão, e um ramo cheio pode segurar os outros |
+| `Oldest` (`MaisAntigo`) | o item que espera há mais tempo |
+| `Alternate` (`Alternada`) | um de cada ramo por vez; o ramo sem item esperando perde a vez |
+| `Priority(["expresso"])` (`Prioridade`) | os ramos da lista, na ordem dela, e depois os outros na ordem das ligações |
+
+```ron
+(name: "principal", kind: Conveyor(length: 10.0, speed: 0.5, item_length: 1.0, entry: Priority(["expresso"])))
+```
+
+A regra só escolhe entre itens que já esperam. Se um ramo só tem item, ele entra na hora. A vazão da esteira não muda com a regra: muda quem espera.
 
 ### Como a esteira se comporta
 
